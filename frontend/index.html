@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Innovation Communities</title>
+<link rel="stylesheet" href="./src/styles.css">
+<link rel="stylesheet" href="./src/workspaces.css">
+</head>
+<body data-basemap="satellite" data-workspace="map">
+<!-- Loading Screen -->
+<div id="loader" role="status" aria-live="polite">
+  <h2 id="load-title">Innovation Communities</h2>
+  <p id="load-msg">Loading the district…</p>
+  <div class="spinner" aria-hidden="true"></div>
+</div>
+
+<!-- Full Edge-to-Edge Three.js Viewport & 2D Crisp HUD Overlay -->
+<div id="viewport"></div>
+<canvas id="overlay-canvas"></canvas>
+
+<!-- Shared map and analytics navigation -->
+<header id="top-pill" class="top-pill float-card">
+  <div class="brand">
+    <span>Innovation Communities</span>
+  </div>
+  <nav class="seg-pill" aria-label="Workspace view">
+    <button class="top-view-btn" data-view="map" aria-pressed="true">Map</button>
+    <button class="top-view-btn" data-view="analytics" aria-pressed="false">Analytics</button>
+    <button class="top-view-btn" data-view="decisions" aria-pressed="false">Decisions</button>
+  </nav>
+  <button id="demo-btn" class="demo-btn" type="button" aria-pressed="false" title="Start Demo Mode (play simulation &amp; orbit camera)" aria-label="Start Demo Mode">
+    <span class="demo-btn-icon" aria-hidden="true">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <g class="demo-orbit-ring"><path d="M13.2 8a5.2 5.2 0 1 1-1.52-3.68"/><path d="M11.7 2.2V4.3H9.6"/></g>
+        <path d="M6.6 5.8 10.2 8l-3.6 2.2V5.8Z" fill="currentColor" stroke="none"/>
+      </svg>
+    </span>
+    <span class="demo-btn-label">Demo</span>
+  </button>
+  <button id="fs-btn" class="icon-btn" title="Toggle full screen" aria-label="Full screen">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>
+    </svg>
+  </button>
+</header>
+
+<aside id="left-rail" class="left-rail" aria-label="Scenario and map controls">
+  <section id="scenario-panel" class="float-card scenario-panel" data-collapsed="true">
+    <button id="scenario-toggle" class="panel-trigger scenario-trigger" type="button" aria-expanded="false" aria-controls="an-sc-bar">
+      <b class="panel-title-group">Scenario <small id="scenario-active-tag" class="panel-active-tag"></small></b>
+      <span class="panel-chev" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m4 6 4 4 4-4"/></svg></span>
+    </button>
+    <h2 class="rail-title scenario-static-title">Scenario</h2>
+    <div id="an-sc-bar" class="an-sc-bar" role="group" aria-label="Urban scenarios"></div>
+  </section>
+  <section id="layer-panel" class="float-card map-hud">
+    <button id="layers-toggle" class="panel-trigger" type="button" aria-expanded="false" aria-controls="layers-content">Layers <span class="panel-chev" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m4 6 4 4 4-4"/></svg></span></button>
+    <div id="layers-content" hidden>
+    <div class="basic-map-controls">
+      <div class="field-label">Basemap</div>
+      <div id="basemap-list" class="basemap-pair">
+        <button class="bm-btn" data-base="satellite" aria-pressed="true"><i class="map-sample aerial-sample"></i>Satellite</button>
+        <button class="bm-btn" data-base="dark" aria-pressed="false"><i class="map-sample dark-sample"></i>Dark canvas</button>
+      </div>
+      <div class="environment-control">
+        <label for="environment-opacity">Environment opacity</label>
+        <output for="environment-opacity" id="opacity-value">100%</output>
+        <input id="environment-opacity" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%" title="Dim buildings, streets and the basemap to see agent activity">
+      </div>
+      <div class="zoom-row">
+        <span>View</span>
+        <div class="zoom-grp" role="group" aria-label="Map view controls">
+          <button id="z-out" title="Zoom out" aria-label="Zoom out">−</button>
+          <button id="z-in" title="Zoom in" aria-label="Zoom in">+</button>
+          <button id="z-3d" aria-pressed="false" aria-label="2D plan" title="Switch to a flat, overhead map">2D</button>
+          <button id="north-reset" title="Reset view and fit the district (0)" aria-label="Reset view and fit the district"><b id="north-arrow" aria-hidden="true">↑</b> North</button>
+        </div>
+      </div>
+    </div>
+    <div id="layers-body">
+      <details class="layer-group">
+        <summary>Built environment</summary>
+        <div class="toggle-list">
+          <label class="tog-row">
+            <span class="tog-lbl">Buildings</span>
+            <input type="checkbox" class="sw-input" data-layer="buildings" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Surrounding City</span>
+            <input type="checkbox" class="sw-input" data-layer="surroundingBuildings" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">District Boundary</span>
+            <input type="checkbox" class="sw-input" data-layer="districtBoundary" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Trees &amp; Shade</span>
+            <input type="checkbox" class="sw-input" data-layer="trees" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Streets &amp; Bridges</span>
+            <input type="checkbox" class="sw-input" data-layer="streetNetwork" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Points of Interest</span>
+            <input type="checkbox" class="sw-input" data-layer="pois">
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Landmarks</span>
+            <input type="checkbox" class="sw-input" data-layer="landmarks" checked>
+          </label>
+        </div>
+      </details>
+      <details class="layer-group">
+        <summary>People &amp; encounters</summary>
+        <div class="toggle-list">
+          <label class="tog-row">
+            <span class="tog-lbl">Agents</span>
+            <input type="checkbox" class="sw-input" data-layer="agents" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Chat Rings</span>
+            <input type="checkbox" class="sw-input" data-layer="encounters" checked>
+          </label>
+        </div>
+      </details>
+      <details id="climate-section" class="layer-group">
+        <summary>Light &amp; season</summary>
+        <div class="toggle-list">
+          <label class="tog-row">
+            <span class="tog-lbl">Real 3D Shadows</span>
+            <input type="checkbox" class="sw-input" data-layer="shadows" checked>
+          </label>
+          <label class="tog-row">
+            <span class="tog-lbl">Atmosphere &amp; Sky</span>
+            <input type="checkbox" class="sw-input" data-layer="atmosphere" checked>
+          </label>
+        </div>
+        <div id="season-seg" class="season-seg" role="group" aria-label="Season">
+          <button data-season="summer" aria-pressed="true"><span>Summer</span><small>37°</small></button>
+          <button data-season="spring" aria-pressed="false"><span>Spring</span><small>26°</small></button>
+          <button data-season="winter" aria-pressed="false"><span>Winter</span><small>18°</small></button>
+        </div>
+      </details>
+      <details class="layer-group">
+        <summary>Places</summary>
+        <div id="camera-list" class="cam-list" role="group" aria-label="Camera views"></div>
+      </details>
+    </div>
+    </div>
+  </section>
+</aside>
+
+<!-- 3. Right Rail: Movement Analysis & Legend -->
+<aside id="right-rail" class="right-rail map-hud" aria-label="District movement and legend">
+  <section id="right-card" class="right-card float-card map-hud collapsed" aria-label="District movement analysis">
+    <div id="rc-head" class="rc-head">
+      <div class="rc-title">District movement</div>
+      <button class="rc-chev" aria-label="Expand district movement" aria-expanded="false" aria-controls="movement-body">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="m4 10 4-4 4 4"/>
+        </svg>
+      </button>
+    </div>
+    <div class="rc-body" id="movement-body">
+      <!-- Graph 1: Inter-District Movement Corridors -->
+      <section class="rc-sec" aria-label="Movement between quarters">
+        <div class="rc-sec-head">
+          <span>Daily crossings</span>
+          <small id="mv-sub"></small>
+        </div>
+        <div id="movement-key"></div>
+        <div id="mv-corridors" class="mv-corridors"></div>
+      </section>
+
+      <details class="movement-details" id="movement-details">
+        <summary>Movement details</summary>
+        <div class="movement-content">
+        <div id="mv-other" class="mv-corridors"></div>
+      <div id="an-scale-note" class="rc-scale"><strong>38,000 people/day</strong><span>1 dot = 9.5</span></div>
+
+      <!-- Graph 2: Commute Origins vs Live-Work Inside District -->
+      <section class="rc-sec" aria-label="Commute origins">
+        <div class="rc-sec-head">
+          <span>Commute vs. live inside</span>
+          <span id="an-saved" class="mv-badge good"></span>
+        </div>
+        <div id="an-origin-bar" class="origin-bar"></div>
+        <div id="an-origin-summary" class="origin-summary"></div>
+      </section>
+
+      <!-- Graph 3: 24-Hour Activity Wave -->
+      <section class="rc-sec" aria-label="24-hour activity wave">
+        <div class="rc-sec-head">
+          <span>24-hour activity pulse</span>
+          <span id="wave-badge" class="wave-badge">06:25</span>
+        </div>
+        <svg id="rc-wave-svg" class="rc-wave-svg" viewBox="0 0 262 72" preserveAspectRatio="none"></svg>
+        <div id="rc-wave-foot" class="rc-wave-foot"></div>
+      </section>
+
+      <!-- Compact Footer: Delay + Shade Pills & Full Analytics -->
+      <div class="rc-pills">
+        <div class="rc-pill">
+          <span>Delay</span>
+          <strong id="an-dl-val">46s</strong>
+        </div>
+        <div class="rc-pill">
+          <span>Shade</span>
+          <strong id="an-sh-val">43%</strong>
+        </div>
+      </div>
+
+        </div>
+      </details>
+      <button id="open-analytics-btn" class="cmp-btn">
+        <span>Explore analytics</span>
+        <span class="cmp-arrow">→</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="agent-legend" class="float-card map-hud" data-collapsed="true" aria-label="Map legend">
+    <button id="legend-toggle" class="panel-trigger" type="button" aria-expanded="false" aria-controls="legend-body">
+      <b id="legend-title">Legend</b>
+      <span class="panel-chev" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m4 6 4 4 4-4"/></svg></span>
+    </button>
+    <div id="legend-body" hidden>
+      <div id="legend-mode-row" class="legend-head legend-subhead">
+        <span class="field-label">Color by</span>
+        <div id="color-seg" class="color-seg" role="group" aria-label="Color agents by">
+          <button data-color="role" aria-pressed="true">Role</button><button data-color="origin" aria-pressed="false">Origin</button>
+        </div>
+      </div>
+      <div id="heat-legend" class="h-ramp" hidden>
+        <span id="ramp-lo">Low</span>
+        <div id="ramp-bar" class="ramp-bar"></div>
+        <span id="ramp-hi">Peak</span>
+      </div>
+      <div id="legend-entries"></div><div id="legend-scale" class="rail-foot"></div>
+      <div id="building-key" hidden aria-label="Building colors"><span>Existing buildings</span><span>Proposed buildings</span></div>
+    </div>
+  </section>
+</aside>
+
+<div id="map-key" class="map-hud map-key" aria-label="Map scale and sources">
+  <span id="scale-bar"></span>
+  <details class="atlas-menu map-credit">
+    <summary aria-label="Map attribution">Sources</summary>
+    <div class="menu-options">
+      <span>Imagery © Esri, Vantor, Earthstar Geographics, and the GIS User Community</span>
+      <a href="https://chyutin.com/content/bgu-academic-forum" target="_blank" rel="noopener">North Campus design · Chyutin Architects ↗</a>
+      <span>The campus drawing is a design revision. Agent paths and metrics replay the recorded scenarios.</span>
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Map data © OpenStreetMap contributors</a>
+    </div>
+  </details>
+</div>
+
+<!-- Shared 24-hour timeline dock across Map, Analytics, and Decisions -->
+<section id="bottom-pill" class="timeline-dock float-card" aria-label="District 24-hour timeline">
+  <div id="sim-controls" class="transport">
+    <div class="transport-primary">
+      <button id="play-btn" class="play-btn" title="Play / Pause (Space)" aria-label="Play or pause" aria-pressed="false">
+        <svg viewBox="0 0 14 14" fill="currentColor">
+          <path d="M3.4 2.2a.7.7 0 0 1 1.05-.6l7.2 4.8a.7.7 0 0 1 0 1.2l-7.2 4.8A.7.7 0 0 1 3.4 11.8V2.2Z"/>
+        </svg>
+      </button>
+      <div id="climate-readout" class="clk-grp" title="Beer Sheva local time and air temperature">
+        <span id="sun-icon" class="sun-ic" aria-hidden="true"></span>
+        <strong id="clock-val">06:25</strong>
+        <span class="clk-sep" aria-hidden="true">·</span>
+        <span id="temp-val" class="temp-tag">24.6°C</span>
+      </div>
+      <div id="tl-track" class="td-track">
+        <div id="tl-hover-tip" class="tl-hover-tip" hidden></div>
+        <div id="tl-bars" class="td-bars" aria-hidden="true"></div>
+        <div id="tl-playhead" class="td-playhead" aria-hidden="true"></div>
+        <input id="seek" type="range" min="0" max="86370" step="1" value="23100" aria-label="Time of day">
+        <div class="td-ticks" aria-hidden="true">
+          <span>00:00</span>
+          <span>06:00</span>
+          <span>12:00</span>
+          <span>18:00</span>
+          <span>24:00</span>
+        </div>
+      </div>
+    </div>
+    <div class="dock-settings">
+      <details class="atlas-menu speed-menu">
+        <summary aria-label="Playback speed"><span id="speed-value">250×</span></summary>
+        <div id="speed-seg" class="td-speed-seg" role="group" aria-label="Playback speed">
+          <button data-speed="30" aria-pressed="false">30×</button>
+          <button data-speed="60" aria-pressed="false">60×</button>
+          <button data-speed="250" aria-pressed="true">250×</button>
+          <button data-speed="500" aria-pressed="false">500×</button>
+          <button data-speed="1000" aria-pressed="false">1000×</button>
+          <button data-speed="2500" aria-pressed="false">2500×</button>
+        </div>
+      </details>
+      <details class="atlas-menu playback-options">
+        <summary aria-label="Timeline options" title="Timeline options"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6h7m4 0h5M2 14h2m4 0h10"/><circle cx="11" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></svg></summary>
+        <div class="menu-options timeline-options">
+          <div id="tl-mode-wrap" class="td-mode-wrap">
+            <div id="tl-mode-seg" class="h-seg" role="group" aria-label="Timeline histogram metric">
+              <button data-tlmode="activity" aria-pressed="true">Activity</button>
+              <button data-tlmode="growth" aria-pressed="false">Growth</button>
+              <button data-tlmode="interactions" aria-pressed="false">Interactions</button>
+            </div>
+            <span id="tl-live-stat" class="tl-live-stat">0 active</span>
+          </div>
+          <div class="td-foot">
+            <div id="tl-bar-key" class="td-key">
+              <span><i style="background:var(--steel)"></i>External commuters</span>
+              <span><i style="background:var(--accent)"></i>Live-work &amp; local</span>
+            </div>
+            <div id="time-jumps" class="jumps">
+              <button class="j-btn" data-t="30600" title="Morning Rush">08:30</button>
+              <button class="j-btn" data-t="45000" title="Midday Peak Heat">12:30</button>
+              <button class="j-btn" data-t="68400" title="Golden Sunset">19:00</button>
+              <button class="j-btn" data-t="75600" title="Evening Life">21:00</button>
+            </div>
+          </div>
+          <button id="reset-btn" class="reset-btn" title="Restart day (00:00)" aria-label="Restart day">↺ Restart day</button>
+        </div>
+      </details>
+    </div>
+  </div>
+  <div id="heat-controls" class="td-heat" hidden>
+    <div id="heat-win-seg" class="h-seg" role="group" aria-label="Heatmap time window">
+      <button data-win="all_24h" aria-pressed="true">24h</button>
+      <button data-win="morning_07_10" aria-pressed="false">Morning</button>
+      <button data-win="midday_11_15" aria-pressed="false">Midday</button>
+      <button data-win="evening_18_23" aria-pressed="false">Evening</button>
+    </div>
+    <details class="atlas-menu heat-options">
+      <summary>Heatmap options</summary>
+      <div class="menu-options heat-options-panel">
+        <span class="field-label">Comparison</span>
+        <div id="heat-mode-seg" class="h-seg">
+          <button data-hmode="absolute" aria-pressed="true">Absolute</button>
+          <button data-hmode="delta" aria-pressed="false">vs Today</button>
+        </div>
+        <span class="field-label">Show</span>
+        <div class="heat-layers">
+          <button id="h-flow-chip" class="h-chip" aria-pressed="true">Flow</button>
+          <button id="h-int-chip" class="h-chip" aria-pressed="true">Interactions</button>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div class="seg-pill compact dock-modes" role="group" aria-label="Map display mode">
+    <button class="map-mode-btn" data-mode="live" aria-pressed="true">Simulation</button>
+    <button class="map-mode-btn" data-mode="heatmap" aria-pressed="false">Heatmap</button>
+  </div>
+</section>
+
+<!-- 5. Stationary Draggable Agent Conversation Card (Wired 60fps to 3D Agent) -->
+<div id="agent-card" class="agent-card" hidden>
+  <div id="ac-head" class="ac-head">
+    <div class="ac-top">
+      <div class="ac-who">
+        <span class="ac-grip" title="Drag card">⋮⋮</span>
+        <span id="ac-dot" class="ac-dot"></span>
+        <span id="ac-title" class="ac-title">Agent #0</span>
+      </div>
+      <div class="ac-btns">
+        <button id="ac-center" class="ac-icon" title="Center camera on agent">⌖</button>
+        <button id="ac-close" class="ac-icon" title="Close">×</button>
+      </div>
+    </div>
+    <div id="ac-sub" class="ac-sub"></div>
+  </div>
+  <div class="ac-nav">
+    <span id="ac-step-info">Step <strong>0 / 0</strong></span>
+    <div class="ac-nav-btns">
+      <button id="ac-prev" class="ac-icon">‹ Prev</button>
+      <button id="ac-next" class="ac-icon">Next ›</button>
+    </div>
+  </div>
+  <button id="ac-history" class="text-action">Open decision history ↗</button>
+  <div id="ac-live-banner" class="ac-live" hidden></div>
+  <div id="ac-scroll" class="ac-scroll"></div>
+</div>
+
+<div id="hover-tip"></div>
+
+<!-- District-wide analytics -->
+<main id="analytics-view" hidden aria-label="District analytics and 24-hour timeline">
+  <div class="an-shell">
+    <div class="an-split">
+      <div class="an-left">
+        <!-- Section A: Hero 24-Hour Master Timeline -->
+        <section class="an-panel an-hero">
+          <div class="analysis-context"><span>District analytics</span><span id="an-pop-pill"></span></div>
+          <div id="an-mtabs" class="an-mtabs" role="group" aria-label="Timeline metric"></div>
+          <div class="analytics-overview">
+          <div class="timeline-report">
+          <div class="metric-heading">
+            <h1 id="metric-title">People in district</h1>
+          </div>
+          <div class="metric-reading">
+            <strong id="metric-value"></strong>
+            <div id="an-breakdown" class="an-breakdown" hidden></div>
+            <div class="reading-time"><span id="an-cur-clock"></span><small id="an-cur-temp"></small></div>
+          </div>
+          <div class="chart-heading"><h2>24-hour timeline</h2><div id="an-legend" class="an-legend"></div></div>
+          <div class="an-svg-wrap">
+            <svg id="an-timeline-svg" viewBox="0 0 900 248" preserveAspectRatio="none"></svg>
+          </div>
+
+          <div id="an-cur-vals" class="an-cur-vals"></div>
+          <button id="an-jump-map" class="an-jump-btn">View this time on map ↗</button>
+          </div>
+          <section class="daily-report" aria-labelledby="daily-heading">
+            <h2 id="daily-heading">District outcomes</h2><p id="outcome-scope"></p>
+            <div id="district-outcomes"></div>
+          </section>
+          </div>
+        </section>
+
+        <!-- Section B: 6x6 Interaction Matrix + Scenario Comparison & Commute Shift -->
+        <div class="an-left-grid-2">
+          <section class="an-panel">
+            <div class="an-phead">
+              <div>
+                <h2 class="an-ptitle">Community interactions</h2>
+                <div id="an-mat-sub" class="an-sub"></div>
+              </div>
+            </div>
+            <div id="an-mat-wrap"></div>
+            <div class="matrix-key"><i></i> Fewer to more encounters <span>· Dashed cells share a community</span></div>
+          </section>
+
+          <section class="pair-panel" aria-live="polite"><div class="pair-tools"><span class="field-label">Daily encounters</span><button id="reset-pair" class="text-action" hidden>All communities</button></div><h2 id="pair-title"></h2><div id="pair-counts"></div></section>
+        </div>
+        <details class="report-details"><summary>Commute share and scenario comparison</summary><section class="an-panel">
+            <div class="an-phead">
+              <div>
+                <h2 class="an-ptitle">External commute share</h2>
+                <div id="an-pop-badge" class="an-sub"></div>
+              </div>
+            </div>
+            <div id="an-origin-compare" class="an-origin-compare"></div>
+            <details class="comparison-details"><summary>All scenario metrics</summary><table id="an-cmp-table" class="cmp-table"></table></details>
+          </section>
+        </details>
+
+        <!-- Section C: Collapsible Population Sources & Scale -->
+        <details id="an-sources-box" class="an-sources">
+          <summary>
+            <span>Population Sources &amp; Scale</span>
+            <span id="an-scale-pill" class="an-src-pill">15 sources · 38,000 people</span>
+          </summary>
+          <div id="an-src-body" class="an-src-body"></div>
+        </details>
+      </div>
+
+
+    </div>
+  </div>
+</main>
+
+<main id="decisions-view" hidden aria-label="Model decisions">
+  <div class="decision-sheet">
+    <section id="cohort-view">
+      <header class="cohort-head"><div><div class="field-label">Model decisions</div><h1>Decision explorer</h1></div>
+        <label class="agent-search"><span>Find agent by ID</span><input id="agent-search" type="search" inputmode="numeric" placeholder="e.g. 1575" autocomplete="off"></label>
+      </header>
+      <div id="cohort-stats" class="cohort-stats" aria-live="polite"></div>
+      <div class="cohort-filters"><label>Role <select id="role-filter"></select></label><label>Origin <select id="origin-filter"></select></label>
+        <button id="clear-filters" class="text-action" hidden>Clear filters</button></div>
+      <button id="agent-result" class="agent-result" hidden></button><p id="search-status" role="status"></p>
+      <div id="agent-groups"></div>
+      <div class="dot-legend"><span>One dot per sampled agent</span><div id="count-key" aria-label="Recorded decisions per agent"></div></div>
+      </section>
+    <aside id="decision-inspector" aria-label="Agent decision inspector">
+    <section id="mix-view" class="mix-panel"><div class="field-label">Filtered sample</div><h2>Decision mix</h2><div id="decision-mix"></div>
+      <p class="inspector-hint">Select an agent in the diagram to explore their recorded day.</p>
+    </section>
+    <section id="history-view" hidden>
+      <div class="history-tools"><button id="all-agents" class="text-action">Clear selection</button><button id="locate-event" class="text-action">Locate on map ↗</button></div>
+      <header id="history-head" tabindex="-1"></header>
+      <div id="history-nav" hidden>
+        <div id="day-ribbon" aria-label="Recorded events in a 24-hour day"></div>
+        <div class="event-controls" role="group" aria-label="Decision navigation">
+          <button id="prev-event">← Previous event</button>
+          <span id="event-position" aria-live="polite"></span>
+          <button id="next-event">Next event →</button>
+        </div>
+      </div>
+      <div id="history-columns"><section class="day-column"><h2>Recorded day</h2><div id="recorded-day"></div></section>
+        <section id="event-detail" aria-label="Selected decision"></section></div>
+    </section>
+    </aside>
+  </div>
+  <div id="dot-tip" role="tooltip" hidden></div>
+</main>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

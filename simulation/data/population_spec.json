@@ -1,0 +1,577 @@
+{
+  "schema_version": "4.0",
+  "district_name": "Beer Sheva Innovation District (BGU / Soroka / Gav-Yam / Shchuna B-D)",
+  "district_bbox": [31.2555, 34.7935, 31.2715, 34.8190],
+  "district_dimensions_m": {
+    "width_m": 2426.5,
+    "height_m": 1774.0,
+    "area_km2": 4.305,
+    "area_dunams": 4305,
+    "official_innovation_district_dunams": 2620
+  },
+  "total_daily_population": 38000,
+  "visual_sample_size": 4000,
+  "visual_scale_factor": 9.5,
+  "archetypes": [
+    "bgu_student",
+    "bgu_faculty",
+    "gavyam_worker",
+    "soroka_staff",
+    "soroka_visitor",
+    "district_resident"
+  ],
+  "origin_buckets": [
+    "center_israel_train",
+    "greater_beersheba_commuter",
+    "adjacent_neighborhood_b",
+    "district_live_work"
+  ],
+  "archetype_counts": {
+    "bgu_student": 13200,
+    "bgu_faculty": 3100,
+    "gavyam_worker": 4000,
+    "soroka_staff": 4100,
+    "soroka_visitor": 6100,
+    "district_resident": 7500
+  },
+  "archetype_shares": {
+    "bgu_student": 0.347368,
+    "bgu_faculty": 0.081579,
+    "gavyam_worker": 0.105263,
+    "soroka_staff": 0.107895,
+    "soroka_visitor": 0.160526,
+    "district_resident": 0.197368
+  },
+  "archetype_derivation": {
+    "bgu_student": {
+      "label": "BGU Student",
+      "total_base_population": 18950,
+      "weekday_presence_factor": 0.6966,
+      "daily_active_count": 13200,
+      "methodology": "~20,000 enrolled across BGU minus ~800 Eilat Campus and ~250 Sde Boker (Blaustein) graduate students = ~18,950 Beer Sheva Marcus Campus students; ~70% peak academic-semester weekday on-campus attendance.",
+      "source_ids": ["bgu_facts", "bgu_wiki", "bgu_dorms_minrav"]
+    },
+    "bgu_faculty": {
+      "label": "BGU Faculty & Staff",
+      "total_base_population": 3850,
+      "weekday_presence_factor": 0.8052,
+      "daily_active_count": 3100,
+      "methodology": "~820 Beer Sheva senior academic faculty (~75% weekday), ~1,400 non-student/non-Soroka research fellows & junior faculty (~65% weekday), ~1,420 Beer Sheva administrative & technical staff (~88% weekday), plus ~325 daily campus operations/vendor staff; explicitly excludes Soroka clinical MDs and BGU graduate TAs to avoid double-counting.",
+      "source_ids": ["bgu_facts", "bgu_a4bgu", "bgu_wiki"]
+    },
+    "gavyam_worker": {
+      "label": "Gav-Yam Tech & ICT Worker",
+      "total_base_population": 5200,
+      "weekday_presence_factor": 0.7692,
+      "daily_active_count": 4000,
+      "methodology": "~3,500 civilian tech employees across Gav-Yam Negev ATP Buildings 1-5 (72,172 m2 OSM GFA; 70+ companies) at ~78% hybrid weekday office attendance (~2,730) plus ~1,700 currently active Phase-1 personnel at Basmach Cyber School (13,574 m2 inside Gav-Yam) and adjacent IDF ICT Tech Campus (IDF_1..7, 39,567 m2 inside bbox; phasing toward 6,300-8,000 multi-year) at ~75% district-active weekday presence (~1,270).",
+      "source_ids": ["gavyam_official", "gavyam_toi", "idf_ict_campus"]
+    },
+    "soroka_staff": {
+      "label": "Soroka Medical Staff",
+      "total_base_population": 5500,
+      "weekday_presence_factor": 0.7455,
+      "daily_active_count": 4100,
+      "methodology": "~5,500 total Clalit employees at Soroka (midpoint of official 5,000+ Clalit and 5,700 Wikipedia/Soroka figures: ~900+ physicians, ~2,000 nurses, ~800 allied health, ~1,800 admin/lab/support/residents) active across all 3 daily 24h shifts (morning ~46%, afternoon ~34%, night ~20% of shift-rostered staff; ~74.5% active over a 24h weekday).",
+      "source_ids": ["soroka_clalit", "soroka_wiki", "soroka_afs"]
+    },
+    "soroka_visitor": {
+      "label": "Soroka Patient / Visitor",
+      "total_base_population": 6100,
+      "weekday_presence_factor": 1.0,
+      "daily_active_count": 6100,
+      "methodology": "~580,000 annual outpatient visits / 250 weekdays = 2,320 outpatients + 1,044 companions (0.45x); ~260,000 annual ER visits / 365 * 1.05 = 748 ER patients + 636 companions (less ~25% non-ambulatory ambulance-only arrivals = ~1,031 ambulatory/companions); ~1,191 beds at 92% occupancy (~1,100 inpatients, excluded as indoor/bedridden) * 1.55 daily family visitors = 1,705 inpatient visitors.",
+      "source_ids": ["soroka_clalit", "soroka_afs", "soroka_esmo"]
+    },
+    "district_resident": {
+      "label": "District Resident",
+      "total_base_population": 10640,
+      "weekday_presence_factor": 0.7049,
+      "daily_active_count": 7500,
+      "methodology": "Areal overlap of Beer Sheva CBS neighborhood populations inside the 4.305 km2 bbox (Shchuna D ~37% of 18,000; Shchuna B ~15% of 12,740; Shchuna G ~22% of 12,700; southern Ramot/HaTvuna ~13% of 27,520) minus 28-34% BGU student share (CBS/Madlan) and ~15% anchor-institution employees = ~9,000 non-affiliated local residents (~5,100 weekday pedestrian-active in Shchuna B/D + HaTvuna) plus ~2,400 Greater Beer Sheva local errand/commercial visitors entering the district daily.",
+      "source_ids": ["cbs_neighborhoods", "madlan_students", "bs_innovation_district"]
+    }
+  },
+  "origin_matrix_by_scenario": {
+    "baseline": {
+      "counts": {
+        "bgu_student": {
+          "center_israel_train": 1848,
+          "greater_beersheba_commuter": 5148,
+          "adjacent_neighborhood_b": 4752,
+          "district_live_work": 1452
+        },
+        "bgu_faculty": {
+          "center_israel_train": 558,
+          "greater_beersheba_commuter": 2046,
+          "adjacent_neighborhood_b": 403,
+          "district_live_work": 93
+        },
+        "gavyam_worker": {
+          "center_israel_train": 880,
+          "greater_beersheba_commuter": 2640,
+          "adjacent_neighborhood_b": 320,
+          "district_live_work": 160
+        },
+        "soroka_staff": {
+          "center_israel_train": 246,
+          "greater_beersheba_commuter": 3157,
+          "adjacent_neighborhood_b": 615,
+          "district_live_work": 82
+        },
+        "soroka_visitor": {
+          "center_israel_train": 268,
+          "greater_beersheba_commuter": 5161,
+          "adjacent_neighborhood_b": 671,
+          "district_live_work": 0
+        },
+        "district_resident": {
+          "center_israel_train": 0,
+          "greater_beersheba_commuter": 2400,
+          "adjacent_neighborhood_b": 4650,
+          "district_live_work": 450
+        }
+      },
+      "probabilities": {
+        "bgu_student": {
+          "center_israel_train": 0.14,
+          "greater_beersheba_commuter": 0.39,
+          "adjacent_neighborhood_b": 0.36,
+          "district_live_work": 0.11
+        },
+        "bgu_faculty": {
+          "center_israel_train": 0.18,
+          "greater_beersheba_commuter": 0.66,
+          "adjacent_neighborhood_b": 0.13,
+          "district_live_work": 0.03
+        },
+        "gavyam_worker": {
+          "center_israel_train": 0.22,
+          "greater_beersheba_commuter": 0.66,
+          "adjacent_neighborhood_b": 0.08,
+          "district_live_work": 0.04
+        },
+        "soroka_staff": {
+          "center_israel_train": 0.06,
+          "greater_beersheba_commuter": 0.77,
+          "adjacent_neighborhood_b": 0.15,
+          "district_live_work": 0.02
+        },
+        "soroka_visitor": {
+          "center_israel_train": 0.043934,
+          "greater_beersheba_commuter": 0.846066,
+          "adjacent_neighborhood_b": 0.11,
+          "district_live_work": 0.0
+        },
+        "district_resident": {
+          "center_israel_train": 0.0,
+          "greater_beersheba_commuter": 0.32,
+          "adjacent_neighborhood_b": 0.62,
+          "district_live_work": 0.06
+        }
+      },
+      "totals_by_origin": {
+        "center_israel_train": 3800,
+        "greater_beersheba_commuter": 20552,
+        "adjacent_neighborhood_b": 11411,
+        "district_live_work": 2237
+      },
+      "shares_by_origin": {
+        "center_israel_train": 0.1,
+        "greater_beersheba_commuter": 0.540842,
+        "adjacent_neighborhood_b": 0.300289,
+        "district_live_work": 0.058868
+      },
+      "external_commuters": 24352,
+      "external_commute_share": 0.640842,
+      "self_containment_count": 13648,
+      "self_containment_share": 0.359158
+    },
+    "open_boulevard": {
+      "counts": {
+        "bgu_student": {
+          "center_israel_train": 1848,
+          "greater_beersheba_commuter": 5148,
+          "adjacent_neighborhood_b": 4752,
+          "district_live_work": 1452
+        },
+        "bgu_faculty": {
+          "center_israel_train": 558,
+          "greater_beersheba_commuter": 2046,
+          "adjacent_neighborhood_b": 403,
+          "district_live_work": 93
+        },
+        "gavyam_worker": {
+          "center_israel_train": 880,
+          "greater_beersheba_commuter": 2640,
+          "adjacent_neighborhood_b": 320,
+          "district_live_work": 160
+        },
+        "soroka_staff": {
+          "center_israel_train": 246,
+          "greater_beersheba_commuter": 3157,
+          "adjacent_neighborhood_b": 615,
+          "district_live_work": 82
+        },
+        "soroka_visitor": {
+          "center_israel_train": 268,
+          "greater_beersheba_commuter": 5161,
+          "adjacent_neighborhood_b": 671,
+          "district_live_work": 0
+        },
+        "district_resident": {
+          "center_israel_train": 0,
+          "greater_beersheba_commuter": 2400,
+          "adjacent_neighborhood_b": 4650,
+          "district_live_work": 450
+        }
+      },
+      "probabilities": {
+        "bgu_student": {
+          "center_israel_train": 0.14,
+          "greater_beersheba_commuter": 0.39,
+          "adjacent_neighborhood_b": 0.36,
+          "district_live_work": 0.11
+        },
+        "bgu_faculty": {
+          "center_israel_train": 0.18,
+          "greater_beersheba_commuter": 0.66,
+          "adjacent_neighborhood_b": 0.13,
+          "district_live_work": 0.03
+        },
+        "gavyam_worker": {
+          "center_israel_train": 0.22,
+          "greater_beersheba_commuter": 0.66,
+          "adjacent_neighborhood_b": 0.08,
+          "district_live_work": 0.04
+        },
+        "soroka_staff": {
+          "center_israel_train": 0.06,
+          "greater_beersheba_commuter": 0.77,
+          "adjacent_neighborhood_b": 0.15,
+          "district_live_work": 0.02
+        },
+        "soroka_visitor": {
+          "center_israel_train": 0.043934,
+          "greater_beersheba_commuter": 0.846066,
+          "adjacent_neighborhood_b": 0.11,
+          "district_live_work": 0.0
+        },
+        "district_resident": {
+          "center_israel_train": 0.0,
+          "greater_beersheba_commuter": 0.32,
+          "adjacent_neighborhood_b": 0.62,
+          "district_live_work": 0.06
+        }
+      },
+      "totals_by_origin": {
+        "center_israel_train": 3800,
+        "greater_beersheba_commuter": 20552,
+        "adjacent_neighborhood_b": 11411,
+        "district_live_work": 2237
+      },
+      "shares_by_origin": {
+        "center_israel_train": 0.1,
+        "greater_beersheba_commuter": 0.540842,
+        "adjacent_neighborhood_b": 0.300289,
+        "district_live_work": 0.058868
+      },
+      "external_commuters": 24352,
+      "external_commute_share": 0.640842,
+      "self_containment_count": 13648,
+      "self_containment_share": 0.359158
+    },
+    "connected_mixed_use": {
+      "counts": {
+        "bgu_student": {
+          "center_israel_train": 1257,
+          "greater_beersheba_commuter": 3604,
+          "adjacent_neighborhood_b": 4229,
+          "district_live_work": 4110
+        },
+        "bgu_faculty": {
+          "center_israel_train": 402,
+          "greater_beersheba_commuter": 1637,
+          "adjacent_neighborhood_b": 355,
+          "district_live_work": 706
+        },
+        "gavyam_worker": {
+          "center_israel_train": 546,
+          "greater_beersheba_commuter": 1980,
+          "adjacent_neighborhood_b": 272,
+          "district_live_work": 1202
+        },
+        "soroka_staff": {
+          "center_israel_train": 187,
+          "greater_beersheba_commuter": 2589,
+          "adjacent_neighborhood_b": 553,
+          "district_live_work": 771
+        },
+        "soroka_visitor": {
+          "center_israel_train": 268,
+          "greater_beersheba_commuter": 5161,
+          "adjacent_neighborhood_b": 671,
+          "district_live_work": 0
+        },
+        "district_resident": {
+          "center_israel_train": 0,
+          "greater_beersheba_commuter": 528,
+          "adjacent_neighborhood_b": 4259,
+          "district_live_work": 2713
+        }
+      },
+      "probabilities": {
+        "bgu_student": {
+          "center_israel_train": 0.095227,
+          "greater_beersheba_commuter": 0.27303,
+          "adjacent_neighborhood_b": 0.320379,
+          "district_live_work": 0.311364
+        },
+        "bgu_faculty": {
+          "center_israel_train": 0.129677,
+          "greater_beersheba_commuter": 0.528065,
+          "adjacent_neighborhood_b": 0.114516,
+          "district_live_work": 0.227742
+        },
+        "gavyam_worker": {
+          "center_israel_train": 0.1365,
+          "greater_beersheba_commuter": 0.495,
+          "adjacent_neighborhood_b": 0.068,
+          "district_live_work": 0.3005
+        },
+        "soroka_staff": {
+          "center_israel_train": 0.04561,
+          "greater_beersheba_commuter": 0.631463,
+          "adjacent_neighborhood_b": 0.134878,
+          "district_live_work": 0.188049
+        },
+        "soroka_visitor": {
+          "center_israel_train": 0.043934,
+          "greater_beersheba_commuter": 0.846066,
+          "adjacent_neighborhood_b": 0.11,
+          "district_live_work": 0.0
+        },
+        "district_resident": {
+          "center_israel_train": 0.0,
+          "greater_beersheba_commuter": 0.0704,
+          "adjacent_neighborhood_b": 0.567867,
+          "district_live_work": 0.361733
+        }
+      },
+      "totals_by_origin": {
+        "center_israel_train": 2660,
+        "greater_beersheba_commuter": 15499,
+        "adjacent_neighborhood_b": 10339,
+        "district_live_work": 9502
+      },
+      "shares_by_origin": {
+        "center_israel_train": 0.07,
+        "greater_beersheba_commuter": 0.407868,
+        "adjacent_neighborhood_b": 0.272079,
+        "district_live_work": 0.250053
+      },
+      "external_commuters": 18159,
+      "external_commute_share": 0.477868,
+      "self_containment_count": 19841,
+      "self_containment_share": 0.522132
+    }
+  },
+  "s3_conversion_rates": {
+    "bgu_student": {
+      "from_center_israel_train": 0.32,
+      "from_greater_beersheba_commuter": 0.3,
+      "from_adjacent_neighborhood_b": 0.11
+    },
+    "bgu_faculty": {
+      "from_center_israel_train": 0.28,
+      "from_greater_beersheba_commuter": 0.2,
+      "from_adjacent_neighborhood_b": 0.12
+    },
+    "gavyam_worker": {
+      "from_center_israel_train": 0.38,
+      "from_greater_beersheba_commuter": 0.25,
+      "from_adjacent_neighborhood_b": 0.15
+    },
+    "soroka_staff": {
+      "from_center_israel_train": 0.24,
+      "from_greater_beersheba_commuter": 0.18,
+      "from_adjacent_neighborhood_b": 0.1
+    },
+    "soroka_visitor": {
+      "from_center_israel_train": 0.0,
+      "from_greater_beersheba_commuter": 0.0,
+      "from_adjacent_neighborhood_b": 0.0
+    },
+    "district_resident": {
+      "from_center_israel_train": 0.0,
+      "from_greater_beersheba_commuter": 0.78,
+      "from_adjacent_neighborhood_b": 0.084
+    }
+  },
+  "s3_commute_deltas": {
+    "rail_commuters_saved": 1140,
+    "rail_commuters_delta_pct": -30.0,
+    "daily_rail_legs_saved": 2280,
+    "greater_beersheba_commuters_saved": 5053,
+    "greater_beersheba_delta_pct": -24.59,
+    "daily_car_bus_legs_saved": 10106,
+    "total_external_commuters_saved": 6193,
+    "total_external_delta_pct": -25.43,
+    "daily_external_commute_legs_saved": 12386,
+    "new_live_work_residents": 7265,
+    "live_work_multiplier": 4.25
+  },
+  "rail_calibration": {
+    "station_name": "Beer-Sheva North - University (Station Code 7300)",
+    "official_annual_boardings_alightings_2019": 2308782,
+    "israel_railways_2019_network_total": 69000000,
+    "israel_railways_2024_network_total": 65400000,
+    "weekday_equivalents_per_year": 280,
+    "academic_semester_factor": 1.06,
+    "implied_semester_weekday_trips": 8740,
+    "modeled_s1_inbound_commuters": 3800,
+    "modeled_s1_inbound_trips": 7600,
+    "estimated_outbound_resident_trips": 1140,
+    "modeled_total_station_weekday_trips": 8740
+  },
+  "s3_infill_capacity": {
+    "modeled_infill_parcels_ha": 19.35,
+    "modeled_infill_buildings": 41,
+    "modeled_mixed_use_buildings": 22,
+    "modeled_residential_buildings": 5,
+    "modeled_dormitory_buildings": 8,
+    "modeled_kindergarten_buildings": 6,
+    "modeled_apartment_gfa_m2": 89854,
+    "modeled_dormitory_gfa_m2": 23484,
+    "modeled_ground_retail_gfa_m2": 11372,
+    "modeled_kindergarten_gfa_m2": 4354,
+    "modeled_schematic_apartments_at_85m2": 1057,
+    "modeled_schematic_dorm_beds_at_26_5m2": 886,
+    "modeled_kindergarten_seats": 700,
+    "approved_district_pipeline_net_new_apartments": 3300,
+    "approved_district_pipeline_new_dorm_beds": 1850,
+    "notes": "41 modeled 6-9F schematic perimeter blocks across 19.35 ha (0.67 FAR) directly yield ~1,057 apartments + ~886 dorm beds + ~700 preschool seats; combined with full TOD FAR on P1-P5 and approved Beer Sheva Innovation District projects inside our bbox (Shchuna G Orot +625 net units, Wingate +942 net units + 185 micro-units, BGU North Campus +1,000 dorm beds), total district capacity reaches ~3,300 net new apartments + ~1,850 dorm beds, supporting +7,265 daily active live-work people."
+  },
+  "sources": [
+    {
+      "id": "bgu_facts",
+      "title": "Ben-Gurion University of the Negev — Facts & Figures (2024-2025)",
+      "organization": "Ben-Gurion University of the Negev",
+      "url": "https://www.bgu.ac.il/en/",
+      "year": 2025,
+      "figure_used": "~20,000 enrolled students (18,950 Beer Sheva Marcus Campus excluding ~800 Eilat and ~250 Sde Boker); ~4,000 total academic faculty (~850-900 senior)"
+    },
+    {
+      "id": "bgu_a4bgu",
+      "title": "About Ben-Gurion University of the Negev & Innovation District Overview",
+      "organization": "Americans for Ben-Gurion University (A4BGU)",
+      "url": "https://americansforbgu.org/",
+      "year": 2025,
+      "figure_used": "~1,500 administrative & technical staff; Beer Sheva Innovation District anchor partnerships (BGU, Soroka, Gav-Yam)"
+    },
+    {
+      "id": "bgu_wiki",
+      "title": "Ben-Gurion University of the Negev — Campuses & Enrollment",
+      "organization": "Wikipedia (citing BGU / CHE)",
+      "url": "https://en.wikipedia.org/wiki/Ben-Gurion_University_of_the_Negev",
+      "year": 2024,
+      "figure_used": "Undergraduate (~12,000+) & graduate (~5,000+) split; ~850-900 senior academic faculty; campus locations"
+    },
+    {
+      "id": "bgu_dorms_minrav",
+      "title": "BGU North Campus Student Village (Kfar HaStudentim) Dormitories",
+      "organization": "Minrav Group / BGU Dormitories",
+      "url": "https://www.minrav.co.il/",
+      "year": 2024,
+      "figure_used": "14 buildings, ~580 apartments, ~1,000 beds (26.5 m2 gross/bed calibrated against OSM 60,031 m2 total dorm GFA = ~2,200 existing inside-bbox beds)"
+    },
+    {
+      "id": "soroka_clalit",
+      "title": "Soroka University Medical Center — Official Profile & Statistics",
+      "organization": "Clalit Health Services",
+      "url": "https://hospitals.clalit.co.il/soroka/en/",
+      "year": 2025,
+      "figure_used": "5,000+ employees (largest civilian employer in the Negev); serves 1M+ residents; ~270,000 ER visits/yr"
+    },
+    {
+      "id": "soroka_wiki",
+      "title": "Soroka Medical Center — Staff & Capacity Breakdown",
+      "organization": "Wikipedia (citing Clalit / MoH)",
+      "url": "https://en.wikipedia.org/wiki/Soroka_Medical_Center",
+      "year": 2024,
+      "figure_used": "~5,700 total employees (~900+ physicians, ~2,000 nurses, ~800 allied health, ~500+ admin); 1,191 inpatient beds across 40+ departments"
+    },
+    {
+      "id": "soroka_afs",
+      "title": "Soroka Medical Center — Annual Patient & Clinical Volumes",
+      "organization": "American Friends of Soroka Medical Center",
+      "url": "https://www.soroka.org/",
+      "year": 2024,
+      "figure_used": "550,000-600,000+ outpatient visits/yr; 248,000-287,000 ER visits/yr; 84,000 admissions/yr; 17,000+ births/yr"
+    },
+    {
+      "id": "soroka_esmo",
+      "title": "Soroka University Medical Center Institutional Profile",
+      "organization": "European Society for Medical Oncology (ESMO)",
+      "url": "https://www.esmo.org/",
+      "year": 2024,
+      "figure_used": "~1,191-1,200 inpatient beds; 500,000-595,000 outpatient visits/yr; 30,000+ surgeries/yr"
+    },
+    {
+      "id": "gavyam_official",
+      "title": "Gav-Yam Negev Advanced Technologies Park — Park Metrics",
+      "organization": "Gav-Yam Negev / Gav-Yam Land Corporation",
+      "url": "https://www.gavyam-negev.co.il/",
+      "year": 2025,
+      "figure_used": "3,000+ tech employees across 70+ companies (82% Negev residents / 18% from outside Negev); Building 5 (+15,000 m2 LEED Gold, Q2 2025); 200,000 m2 / 10,000-worker master plan"
+    },
+    {
+      "id": "gavyam_toi",
+      "title": "Gav-Yam Negev High-Tech Park Expansion & Workforce",
+      "organization": "The Times of Israel",
+      "url": "https://www.timesofisrael.com/",
+      "year": 2025,
+      "figure_used": "Up to 4,000 tech workers across 70+ firms including Nvidia, Dell, Microsoft, Wix, CyberArk; ~80-82% local Negev workforce"
+    },
+    {
+      "id": "idf_ict_campus",
+      "title": "IDF ICT & Cyber Technology Campus (Kiryat HaTikshuv, Beer Sheva)",
+      "organization": "Israel Defense Forces / Ministry of Defense / Wikipedia",
+      "url": "https://he.wikipedia.org/wiki/%D7%A7%D7%A8%D7%99%D7%99%D7%AA_%D7%94%D7%AA%D7%A7%D7%A9%D7%95%D7%91",
+      "year": 2025,
+      "figure_used": "Phased relocation 2025-2026 inside bbox (Basmach Cyber School + IDF_1..7) scaling toward 6,300-8,000 personnel (~1,700 currently active Phase-1 modeled)"
+    },
+    {
+      "id": "israel_railways_bsn",
+      "title": "Be'er Sheva North - University Railway Station Annual Ridership",
+      "organization": "Israel Railways (Freedom of Information) / Israel CBS",
+      "url": "https://en.wikipedia.org/wiki/Be%27er_Sheva%E2%80%93North_railway_station",
+      "year": 2024,
+      "figure_used": "2,308,782 annual boardings+alightings (2019 FOI benchmark, 20th of 68 stations); Israel Railways network 65.4M in 2024 vs 69.0M in 2019 (94.8%)"
+    },
+    {
+      "id": "cbs_neighborhoods",
+      "title": "Beer Sheva Statistical Areas & Neighborhood Population Registry",
+      "organization": "Israel Central Bureau of Statistics (CBS) & Beer Sheva Municipality",
+      "url": "https://www.cbs.gov.il/en/",
+      "year": 2024,
+      "figure_used": "Shchuna Dalet ~18,000 (17-19k), Shchuna Bet ~12,740, Shchuna Gimel ~12,700, Ramot ~27,520"
+    },
+    {
+      "id": "madlan_students",
+      "title": "Student & Young-Adult Share (Ages 20-29) in Beer Sheva Neighborhoods",
+      "organization": "Madlan / CBS Census Analysis (reported via Ynet)",
+      "url": "https://www.ynet.co.il/",
+      "year": 2024,
+      "figure_used": "Ages 20-29 share: Shchuna Bet 34.2%, Shchuna Dalet 33.4% (~6,300 renters, 68% rentals), Shchuna Gimel 27.7%"
+    },
+    {
+      "id": "bs_innovation_district",
+      "title": "Beer Sheva Innovation District (2,620 Dunams) & Urban Renewal Master Plans",
+      "organization": "Government of Israel / Beer Sheva Municipality",
+      "url": "https://www.beer-sheva.muni.il/",
+      "year": 2025,
+      "figure_used": "2,620-dunam Innovation District; Shchuna G Orot (737 new units / +625 net), Wingate (930 units + 185 micro-units / +942 net), Shchuna D master plan (1,950 dunams), BGU North Campus dorms (+1,000 beds)"
+    }
+  ]
+}

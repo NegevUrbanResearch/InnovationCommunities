@@ -1,0 +1,24 @@
+# OS & logs
+.DS_Store
+*.log
+
+# Python
+.venv/
+.runtime/
+**/__pycache__/
+*.py[cod]
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Frontend build & generated data bundle
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+frontend/public/data/bundle.json.gz
+
+# Local mock simulation outputs
+simulation/data/runs-mock/
