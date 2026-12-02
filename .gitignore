@@ -22,3 +22,7 @@ frontend/public/data/bundle.json.gz
 
 # Local mock simulation outputs
 simulation/data/runs-mock/
+
+# Local documentation & presentation slides (not tracked in GitHub)
+docs/
+

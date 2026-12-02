@@ -116,6 +116,7 @@ OSM_WAYS_S3_PROMENADE_UPGRADE = {
     966203287, 196769088, 585603417, 966203290, 966203291, 1026483149,
     196769080, 196769089, 196769075, 196769084,
 }
+OSM_WAYS_HANANI = {85649343, 150146893, 165048828, 165048829, 165053328, 362089701, 362089705, 362090328, 362090329}
 
 # Exact OSM David Ben-Gurion Blvd real median centerline (GEO_RESEARCH.md §2.2 & §3.1)
 BG_MEDIAN_PTS: list[tuple[float, float]] = [
@@ -995,20 +996,105 @@ def generate_s3_infill(
     road_clearance_segs: list[tuple[tuple[float, float], tuple[float, float]]],
     excluded_polys: list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]],
     classify_zone,
+    arterial_road_segs: list[tuple[tuple[float, float], tuple[float, float]]] | None = None,
+    minor_road_segs: list[tuple[tuple[float, float], tuple[float, float]]] | None = None,
+    prom_poly: list[tuple[float, float]] | None = None,
+    prom_walk_segs: list[tuple[tuple[float, float], tuple[float, float]]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[tuple[tuple[float, float], tuple[float, float], float, str]]]:
-    """Generate V6 dense street-aligned, zero-collision mixed-use & high-rise infill
-    across ALL 12 red-outlined user zones + verified vacant/parking/rail parcels.
+    """Generate V8 Rev 2 Desert Courtyard ('Kasbah / Rug') zero-lot infill,
+    preserved Chyutin Z1 North Campus, N1-N9 redeveloped quarters, Ben-Gurion Blvd
+    double-sided permeable edge housing, 55 m railway acoustic buffer, and 8 pocket parks.
     """
     existing_polys: list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]] = []
     for b in osm_buildings:
         pts = [(p[0], p[1]) for p in b["footprint"]]
         existing_polys.append((poly_bbox(pts), pts))
 
-    # Protect all 4 OSM parks, 3 schools, and IDF Cyber School; individual IDF_1..7 & rail repair shop
-    # footprints are cleared automatically via existing_polys with min_osm_m >= 8.0m!
-    all_excluded = list(excluded_polys)
+    if arterial_road_segs is None:
+        arterial_road_segs = []
+    if minor_road_segs is None:
+        minor_road_segs = list(road_clearance_segs)
+    if prom_poly is None:
+        prom_poly = [
+            (462.4, 602.0), (528.5, 601.5), (696.4, 595.5), (872.9, 589.5),
+            (992.6, 585.5), (1154.6, 581.5), (1187.0, 581.0), (1187.3, 608.5),
+            (1147.1, 609.0), (993.0, 612.5), (724.5, 622.0), (697.0, 623.0), (462.5, 627.5),
+        ]
+    prom_bb = poly_bbox(prom_poly)
 
-    placed_polys: list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]] = []
+    def _bbox_ov(a: tuple[float, float, float, float], b: tuple[float, float, float, float], pad: float = 0.0) -> bool:
+        return not (a[2] + pad < b[0] or b[2] + pad < a[0] or a[3] + pad < b[1] or b[3] + pad < a[1])
+
+    def _validate_polygons_overlap(pa: list[tuple[float, float]], pb: list[tuple[float, float]]) -> bool:
+        """Exact replica of validate.py:polygons_overlap (including vertex-average centroid check!)."""
+        na, nb = len(pa), len(pb)
+        if na < 3 or nb < 3:
+            return False
+        cax = sum(p[0] for p in pa) / na
+        cay = sum(p[1] for p in pa) / na
+        cbx = sum(p[0] for p in pb) / nb
+        cby = sum(p[1] for p in pb) / nb
+        if point_in_poly(cax, cay, pb) or point_in_poly(cbx, cby, pa):
+            return True
+        for p in pa:
+            if point_in_poly(p[0] + (cax - p[0]) * 0.02, p[1] + (cay - p[1]) * 0.02, pb):
+                return True
+        for p in pb:
+            if point_in_poly(p[0] + (cbx - p[0]) * 0.02, p[1] + (cby - p[1]) * 0.02, pa):
+                return True
+        for i in range(na):
+            a0, a1 = pa[i], pa[(i + 1) % na]
+            for j in range(nb):
+                if seg_intersects(a0, a1, pb[j], pb[(j + 1) % nb]):
+                    return True
+        return False
+
+    def _poly_is_simple(poly: list[tuple[float, float]]) -> bool:
+        n = len(poly)
+        if n < 3:
+            return False
+        area, _ = poly_area_centroid(poly)
+        if area < 15.0:
+            return False
+        for i in range(n):
+            a0, a1 = poly[i], poly[(i + 1) % n]
+            for j in range(i + 2, n):
+                if i == 0 and j == n - 1:
+                    continue
+                if seg_intersects(a0, a1, poly[j], poly[(j + 1) % n]):
+                    return False
+        return True
+
+    def _poly_inside(poly: list[tuple[float, float]], boundary: list[tuple[float, float]]) -> bool:
+        n = len(poly)
+        for i in range(n):
+            p, q = poly[i], poly[(i + 1) % n]
+            if not point_in_poly(p[0], p[1], boundary):
+                return False
+            if not point_in_poly((p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5, boundary):
+                return False
+        return True
+
+    def _poly_min_dist_exact(pa: list[tuple[float, float]], pb: list[tuple[float, float]]) -> float:
+        na, nb = len(pa), len(pb)
+        for i in range(na):
+            p, q = pa[i], pa[(i + 1) % na]
+            if point_in_poly(p[0], p[1], pb) or point_in_poly((p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5, pb):
+                return 0.0
+        for j in range(nb):
+            p, q = pb[j], pb[(j + 1) % nb]
+            if point_in_poly(p[0], p[1], pa) or point_in_poly((p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5, pa):
+                return 0.0
+        best = float("inf")
+        for i in range(na):
+            a0, a1 = pa[i], pa[(i + 1) % na]
+            for j in range(nb):
+                d = seg_to_seg_dist(a0, a1, pb[j], pb[(j + 1) % nb])
+                if d == 0.0:
+                    return 0.0
+                if d < best:
+                    best = d
+        return best
 
     def _segs_clearance_ok(
         poly: list[tuple[float, float]],
@@ -1019,911 +1105,975 @@ def generate_s3_infill(
         n = len(poly)
         for a, b in segs:
             sbb = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
-            if (
-                bb[2] + min_d < sbb[0]
-                or sbb[2] + min_d < bb[0]
-                or bb[3] + min_d < sbb[1]
-                or sbb[3] + min_d < bb[1]
-            ):
+            if not _bbox_ov(bb, sbb, min_d):
                 continue
+            if point_in_poly(a[0], a[1], poly) or point_in_poly(b[0], b[1], poly):
+                return False
             for k in range(n):
                 if seg_to_seg_dist(poly[k], poly[(k + 1) % n], a, b) < min_d:
                     return False
         return True
 
+    def _poly_min_dist_to_segs(
+        poly: list[tuple[float, float]],
+        bb: tuple[float, float, float, float],
+        segs: list[tuple[tuple[float, float], tuple[float, float]]],
+        max_pad: float = 130.0,
+    ) -> float:
+        n = len(poly)
+        best = float("inf")
+        for a, b in segs:
+            sbb = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+            if not _bbox_ov(bb, sbb, min(best, max_pad)):
+                continue
+            if point_in_poly(a[0], a[1], poly) or point_in_poly(b[0], b[1], poly):
+                return 0.0
+            for k in range(n):
+                d = seg_to_seg_dist(poly[k], poly[(k + 1) % n], a, b)
+                if d == 0.0:
+                    return 0.0
+                if d < best:
+                    best = d
+        return best
+
+    # 8 New Green Pocket Parks (user redlined green zones) -> registered before buildings so infill clears them by >= 3.0 m!
+    pocket_park_specs = [
+        ("int_park_pocket_01", "North Campus Green Spine Park", 1263.0, 1237.0, 195.0, 32.0, -25.0),
+        ("int_park_pocket_02", "East Village Central Park", 2303.0, 1048.0, 82.0, 76.0, -28.5),
+        ("int_park_pocket_03", "Railside Commons Pocket Park", 1585.0, 982.0, 74.0, 56.0, -28.5),
+        ("int_park_pocket_04", "Gav-Yam Core Green Plaza", 1903.0, 783.0, 80.0, 62.0, -28.5),
+        ("int_park_pocket_05", "East Innovation Desert Park", 2225.0, 762.0, 105.0, 88.0, -28.5),
+        ("int_park_pocket_06", "Soroka East North Pocket Plaza", 1007.0, 421.0, 56.0, 42.0, 0.0),
+        ("int_park_pocket_07", "Soroka West Rager Pocket Park", 516.0, 347.0, 84.0, 38.0, 0.0),
+        ("int_park_pocket_08", "Soroka SE Diagonal Pocket Park", 1026.0, 312.0, 104.0, 46.0, -34.0),
+    ]
+    pocket_park_polys: list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]] = []
+    for _, _, pcx, pcy, pw_m, ph_m, pang in pocket_park_specs:
+        pp = rect_footprint(pcx, pcy, pw_m, ph_m, pang)
+        pocket_park_polys.append((poly_bbox(pp), pp))
+
+    all_excluded = list(excluded_polys) + pocket_park_polys
+    placed_polys: list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]] = []
+
     def is_clear(
         poly: list[tuple[float, float]],
-        parcel_poly: list[tuple[float, float]],
-        min_osm_m: float = 8.0,
-        min_rail_m: float = 16.0,
-        use_mainline_only: bool = False,
-        min_major_bridge_m: float = 21.0,
-        min_path_bridge_m: float = 9.0,
-        min_road_m: float = 6.0,
-        min_infill_m: float = 6.5,
+        parcel_poly: list[tuple[float, float]] | None = None,
+        min_osm_m: float = 2.5,
+        min_park_m: float = 3.0,
+        min_rail_m: float = 5.5,
+        min_major_bridge_m: float = 18.5,
+        min_path_bridge_m: float = 8.0,
+        min_new_bridge_m: float = 6.5,
+        min_road_m: float = 2.2,
+        min_arterial_m: float = 3.5,
+        min_infill_m: float = 2.8,
+        check_promenade: bool = True,
+        check_roads: bool = True,
     ) -> bool:
+        if not _poly_is_simple(poly):
+            return False
         bb = poly_bbox(poly)
-        if bb[0] < 20.0 or bb[1] < 20.0 or bb[2] > osm.width_m - 15.0 or bb[3] > osm.height_m - 20.0:
+        if bb[0] < 12.0 or bb[1] < 12.0 or bb[2] > osm.width_m - 10.0 or bb[3] > osm.height_m - 12.0:
             return False
-        # 0. Strictly inside verified vacant parcel boundary
-        if not all(point_in_poly(px, py, parcel_poly) for px, py in poly):
+        if parcel_poly is not None and not _poly_inside(poly, parcel_poly):
             return False
-        # 1. Clearance from protected parks & active IDF compound
         for ebb, epoly in all_excluded:
-            if bb[2] + 3.0 < ebb[0] or ebb[2] + 3.0 < bb[0] or bb[3] + 3.0 < ebb[1] or ebb[3] + 3.0 < bb[1]:
-                continue
-            if poly_min_dist(poly, epoly) < 3.0:
+            if _bbox_ov(bb, ebb, min_park_m) and _poly_min_dist_exact(poly, epoly) < min_park_m:
                 return False
-        # 2. Clearance from every existing OSM building
         for ebb, epoly in existing_polys:
-            if (
-                bb[2] + min_osm_m < ebb[0]
-                or ebb[2] + min_osm_m < bb[0]
-                or bb[3] + min_osm_m < ebb[1]
-                or ebb[3] + min_osm_m < bb[1]
+            if _bbox_ov(bb, ebb, min_osm_m) and (
+                _poly_min_dist_exact(poly, epoly) < min_osm_m or _validate_polygons_overlap(poly, epoly)
             ):
-                continue
-            if poly_min_dist(poly, epoly) < min_osm_m:
                 return False
-        # 3. Clearance from railway tracks (mainline corridor for railside TOD strips; all tracks elsewhere)
-        r_segs = mainline_rail_segs if use_mainline_only else all_rail_segs
-        if not _segs_clearance_ok(poly, bb, r_segs, min_rail_m):
+        if not _segs_clearance_ok(poly, bb, all_rail_segs, min_rail_m):
             return False
-        # 4. Clearance from ALL pedestrian bridges (Double Helix/Mexico span/HaHaskala >= 21m; Mexico path >= 8m; new bridges >= 10m)
+        if check_promenade and _bbox_ov(bb, prom_bb, 1.5) and _poly_min_dist_exact(poly, prom_poly) < 1.5:
+            return False
+        if check_promenade and prom_walk_segs and not _segs_clearance_ok(poly, bb, prom_walk_segs, 1.8):
+            return False
         if not _segs_clearance_ok(poly, bb, major_bridge_segs, min_major_bridge_m):
             return False
         if not _segs_clearance_ok(poly, bb, path_bridge_segs, min_path_bridge_m):
             return False
-        if not _segs_clearance_ok(poly, bb, new_bridge_segs, 10.0):
+        if not _segs_clearance_ok(poly, bb, new_bridge_segs, min_new_bridge_m):
             return False
-        # 5. Clearance from ALL arterials, collectors, and Gav-Yam streets
-        if not _segs_clearance_ok(poly, bb, road_clearance_segs, min_road_m):
-            return False
-        # 6. Clearance from previously placed infill blocks
+        if check_roads:
+            if not _segs_clearance_ok(poly, bb, arterial_road_segs, min_arterial_m):
+                return False
+            if not _segs_clearance_ok(poly, bb, minor_road_segs, min_road_m):
+                return False
         for pbb, ppoly in placed_polys:
-            if (
-                bb[2] + min_infill_m < pbb[0]
-                or pbb[2] + min_infill_m < bb[0]
-                or bb[3] + min_infill_m < pbb[1]
-                or pbb[3] + min_infill_m < bb[1]
+            if _bbox_ov(bb, pbb, min_infill_m) and (
+                _poly_min_dist_exact(poly, ppoly) < min_infill_m or _validate_polygons_overlap(poly, ppoly)
             ):
-                continue
-            if poly_min_dist(poly, ppoly) < min_infill_m:
                 return False
         return True
 
-    def seg_hits_any_poly(a: tuple[float, float], b: tuple[float, float], polys_list) -> bool:
+    def seg_hits_any_poly(a: tuple[float, float], b: tuple[float, float], polys_list, pad_m: float = 0.45) -> bool:
         sbb = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+        ra, rb = (r1(a[0]), r1(a[1])), (r1(b[0]), r1(b[1]))
         for pbb, poly in polys_list:
-            if sbb[2] < pbb[0] or pbb[2] < sbb[0] or sbb[3] < pbb[1] or pbb[3] < sbb[1]:
+            if not _bbox_ov(sbb, pbb, pad_m):
                 continue
             if point_in_poly(a[0], a[1], poly) or point_in_poly(b[0], b[1], poly):
                 return True
+            if point_in_poly(ra[0], ra[1], poly) or point_in_poly(rb[0], rb[1], poly):
+                return True
             n = len(poly)
             for k in range(n):
-                if seg_intersects(a, b, poly[k], poly[(k + 1) % n]):
+                p0, p1 = poly[k], poly[(k + 1) % n]
+                if seg_to_seg_dist(a, b, p0, p1) < pad_m or seg_intersects(ra, rb, p0, p1):
                     return True
         return False
 
-    # Exact OSM polygon for BGU Northern Campus (Way 355320610, 158.2 dunams)
-    bgu_north_poly = clean_ring(osm.way_pts(OSM_WAY_BGU_NORTH_CAMPUS))
+    def to_world(cx: float, cy: float, angle_deg: float, local_pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        rad = math.radians(angle_deg)
+        ca, sa = math.cos(rad), math.sin(rad)
+        return [(r1(cx + u * ca - v * sa), r1(cy + u * sa + v * ca)) for u, v in local_pts]
 
-    # V7 Complete Masterplan Parcels: 100% of BGU North Campus + ALL remaining Gav-Yam,
-    # Northern Meadows (362319872, 804182406, 700083548), and Eastern Innovation Tracts!
-    parcels = [
-        # ZONE 1 (V7): 100% of BGU Northern Campus (Way 355320610, 158.2 dunams — Chyutin Masterplan)
-        {
-            "id": "Z1_bgu_north_quarter",
-            "label": "BGU Northern Campus (Chyutin Research & Mixed-Use Quarter)",
-            "zone": "north_innovation_open",
-            "tier": "high",
-            "boundary": bgu_north_poly,
-            "origin": (1110.0, 1230.0),
-            "angle": -25.0,
-            "u_offsets": [-280, -240, -200, -160, -120, -80, -40, 0, 40, 80, 120, 160, 200, 240, 280],
-            "v_offsets": [-266, -228, -190, -152, -114, -76, -38, 0, 38, 76, 114, 152, 190, 228, 266],
-            "bsize": (28.5, 17.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "North Campus Innovation Square",
-            "extra_plazas": [(-80.0, 114.0, "Chyutin North Campus Commons")],
-            "reserve_plaza": True,
-            "central_cross_promenade": True,
-            "max_blocks": 140,
-            "program_cycle": [
-                ("bgu_academic", "BGU North Research & Faculty Complex", "campus_building"),
-                ("mixed_use_highrise", "North Campus Tower & Cafe", "cafe"),
-                ("dormitory", "BGU North Student Tower", "dormitory"),
-                ("bgu_academic", "Desert Sustainability & Robotics Wing", "campus_building"),
-                ("office_tower", "BGU Venture & Deep-Tech Tower", "tech_office"),
-                ("mixed_use_highrise", "Chyutin Boulevard Bistro Tower", "restaurant"),
-                ("residential", "Innovation Heights Faculty & Residences", "housing"),
-                ("mixed_use_infill", "North Campus Market & Lofts", "supermarket"),
-                ("kindergarten", "North Campus Kindergarten", "kindergarten"),
-                ("bgu_academic", "Interdisciplinary Sciences Pavilion", "campus_building"),
-                ("mixed_use_highrise", "Skyline Mixed-Use Residences", "shop"),
-                ("dormitory", "Graduate Fellows Residence", "dormitory"),
-            ],
-        },
-        # ZONE 2a: Railside Commons (central open meadow + Way 804182406)
-        {
-            "id": "Z2a_railside_commons",
-            "label": "Railside Commons & Gav-Yam West Village",
-            "zone": "north_innovation_open",
-            "tier": "high",
-            "boundary": [(1305.0, 912.0), (1440.0, 838.0), (1555.0, 860.0), (1665.0, 938.0), (1620.0, 1018.0), (1430.0, 992.0), (1320.0, 968.0)],
-            "origin": (1480.0, 935.0),
-            "angle": -28.5,
-            "u_offsets": [-160, -120, -80, -40, 0, 40, 80, 120, 160],
-            "v_offsets": [-72, -36, 0, 36, 72],
-            "bsize": (27.5, 16.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Railside Commons Shaded Plaza",
-            "reserve_plaza": True,
-            "max_blocks": 22,
-            "program_cycle": [
-                ("mixed_use_highrise", "Railside Espresso Tower", "cafe"),
-                ("kindergarten", "Gav-Yam Family Kindergarten", "kindergarten"),
-                ("mixed_use_highrise", "Commons Kitchen & Residences", "restaurant"),
-                ("residential", "Railside Live-Work Tower", "housing"),
-                ("mixed_use_infill", "Railside Fresh Market & Flats", "supermarket"),
-                ("mixed_use_infill", "Artisan Bakery & Apartments", "shop"),
-                ("kindergarten", "Negev Early Learning Center", "kindergarten"),
-                ("dormitory", "Innovation Fellows Dorm", "dormitory"),
-            ],
-        },
-        # ZONE 2b: Central Triangle Lot & Open Meadow Way 362319872 (West of Gav-Yam / North of Railside Commons)
-        {
-            "id": "Z2b_north_triangle",
-            "label": "Railside North Triangle & Meadow 362319872",
-            "zone": "north_innovation_open",
-            "tier": "high",
-            "boundary": [(1432.0, 942.0), (1513.0, 894.0), (1695.0, 930.0), (1704.0, 1078.0), (1695.0, 1094.0), (1592.0, 1082.0), (1540.0, 1038.0)],
-            "origin": (1615.0, 1004.0),
-            "angle": -28.5,
-            "u_offsets": [-108, -72, -36, 0, 36, 72, 108],
-            "v_offsets": [-64, -32, 0, 32, 64, 96],
-            "bsize": (25.0, 16.0),
-            "plaza_uv": (0.0, -32.0),
-            "plaza_name": "West Gav-Yam Pocket Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 16,
-            "program_cycle": [
-                ("mixed_use_highrise", "HaTvuna Triangle Tower & Cafe", "cafe"),
-                ("residential", "West Gav-Yam Residences", "housing"),
-                ("mixed_use_highrise", "Triangle Terrace Bistro & Lofts", "restaurant"),
-                ("mixed_use_infill", "Corner Grocer & Flats", "shop"),
-                ("office_tower", "Meadow Innovation Studio Tower", "tech_office"),
-            ],
-        },
-        # ZONE 14 (V7): Gav-Yam West Plaza Pocket (NW of Bldg 1 / Double Helix approach, strictly >= 21m from bridge)
-        {
-            "id": "Z14_gavyam_west_plaza",
-            "label": "Gav-Yam West Gateway Towers",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1550.0, 832.0), (1685.0, 828.0), (1695.0, 935.0), (1560.0, 935.0)],
-            "origin": (1618.0, 882.0),
-            "angle": -28.5,
-            "u_offsets": [-54, -18, 18, 54],
-            "v_offsets": [-34, 0, 34],
-            "bsize": (23.0, 14.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Gav-Yam West Gateway Court",
-            "reserve_plaza": False,
-            "max_blocks": 6,
-            "program_cycle": [
-                ("office_tower", "Gav-Yam West Gateway Tower", "tech_office"),
-                ("mixed_use_highrise", "Helix Landing Cafe & Lofts", "cafe"),
-                ("mixed_use_infill", "West Tech Arcade & Suites", "shop"),
-            ],
-        },
-        # ZONE 14b (V7): Gav-Yam SW Terrace (South of Bldg 1 / North of Prof. Nathan Rozen, W of Helkike Ha'Or)
-        {
-            "id": "Z14b_gavyam_sw_terrace",
-            "label": "Gav-Yam Southwest Terrace Towers",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1605.0, 770.0), (1735.0, 715.0), (1765.0, 765.0), (1742.0, 862.0), (1625.0, 855.0)],
-            "origin": (1688.0, 795.0),
-            "angle": -28.5,
-            "u_offsets": [-60, -30, 0, 30, 60],
-            "v_offsets": [-44, -22, 0, 22, 44],
-            "bsize": (22.5, 14.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Gav-Yam SW Terrace Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 10,
-            "program_cycle": [
-                ("office_tower", "Gav-Yam Terrace R&D Tower", "tech_office"),
-                ("mixed_use_highrise", "Rozen West Cafe & Suites", "cafe"),
-                ("office_tower", "Negev Photonics Tower", "tech_office"),
-                ("mixed_use_highrise", "Bldg 1 South Bistro & Offices", "restaurant"),
-            ],
-        },
-        # ZONE 13a (V7): Gav-Yam North-Central Parking Tract (Way 363222313, between Bldg 2, Torat HaYahasut & Hit'hadshut)
-        {
-            "id": "Z13a_gavyam_central_parking",
-            "label": "Gav-Yam North-Central Tower Quarter",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1780.0, 926.0), (1904.0, 926.0), (1904.0, 1072.0), (1815.0, 1052.0), (1780.0, 1005.0)],
-            "origin": (1846.0, 994.0),
-            "angle": 8.0,
-            "u_offsets": [-60, -30, 0, 30, 60],
-            "v_offsets": [-54, -27, 0, 27, 54],
-            "bsize": (21.5, 14.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Gav-Yam Central Promenade Court",
-            "reserve_plaza": False,
-            "max_blocks": 14,
-            "program_cycle": [
-                ("office_tower", "Gav-Yam North-Central R&D Tower", "tech_office"),
-                ("mixed_use_highrise", "Hit'hadshut Cafe & Tech Lofts", "cafe"),
-                ("office_tower", "Cyber & Photonics Tower", "tech_office"),
-                ("mixed_use_highrise", "Central Parkside Bistro & Flats", "restaurant"),
-            ],
-        },
-        # ZONE 13b (V7): Gav-Yam North Parking Tract (Way 1105978763, E of Hit'hadshut, W of Tsir HaZman, wrapping Park 1105978764)
-        {
-            "id": "Z13b_gavyam_north_parking",
-            "label": "Gav-Yam North Innovation Quarter",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1885.0, 928.0), (2044.0, 932.0), (2044.0, 1162.0), (1985.0, 1156.0), (1882.0, 1075.0)],
-            "origin": (1966.0, 1046.0),
-            "angle": 8.0,
-            "u_offsets": [-75, -45, -15, 15, 45, 75],
-            "v_offsets": [-90, -60, -30, 0, 30, 60, 90],
-            "bsize": (21.5, 14.5),
-            "plaza_uv": (0.0, 60.0),
-            "plaza_name": "HaTvuna North Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 18,
-            "program_cycle": [
-                ("office_tower", "Gav-Yam North AI Tower", "tech_office"),
-                ("mixed_use_highrise", "HaTvuna Parkside Tower & Cafe", "cafe"),
-                ("residential", "North Tech Park Residences", "housing"),
-                ("mixed_use_highrise", "Tsir HaZman Bistro & Suites", "restaurant"),
-                ("kindergarten", "Gav-Yam North Kindergarten", "kindergarten"),
-                ("mixed_use_infill", "Parkside Market & Lofts", "supermarket"),
-            ],
-        },
-        # ZONE 3: Gav-Yam Internal Wedge South of Bldg 5
-        {
-            "id": "Z3_gavyam_wedge",
-            "label": "Gav-Yam Central Innovation Tower",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1750.0, 868.0), (1884.0, 868.0), (1856.0, 804.0)],
-            "origin": (1828.0, 848.0),
-            "angle": -28.0,
-            "u_offsets": [-32, 0, 32],
-            "v_offsets": [-22, 0, 22],
-            "bsize": (24.0, 15.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Gav-Yam Atrium Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 3,
-            "program_cycle": [
-                ("office_tower", "Gav-Yam Innovation Tower 6", "tech_office"),
-                ("mixed_use_highrise", "Energy St. Retail & Office Tower", "cafe"),
-            ],
-        },
-        # ZONE 4: Gav-Yam West Surface Parking Lot (way 342062720) -> 8-15F Office & Mixed-Use Towers
-        {
-            "id": "Z4_gavyam_parking_west",
-            "label": "Gav-Yam West Tower Quarter",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1710.0, 768.0), (1754.0, 864.0), (1856.0, 814.0), (1818.0, 718.0)],
-            "origin": (1784.0, 790.0),
-            "angle": -28.5,
-            "u_offsets": [-54, -18, 18, 54],
-            "v_offsets": [-51, -17, 17, 51],
-            "bsize": (26.0, 17.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Gav-Yam Tech Plaza West",
-            "reserve_plaza": False,
-            "max_blocks": 8,
-            "program_cycle": [
-                ("office_tower", "Negev AI & Cyber Office Tower", "tech_office"),
-                ("mixed_use_highrise", "Gav-Yam South Retail & Lofts", "cafe"),
-                ("office_tower", "Deep-Tech Labs Tower", "tech_office"),
-                ("mixed_use_highrise", "Innovation Dining & Offices", "restaurant"),
-            ],
-        },
-        # ZONE 5: Gav-Yam NE Surface Parking Lot (way 817795286, south of Bldg 3)
-        {
-            "id": "Z5_gavyam_parking_ne",
-            "label": "Gav-Yam Central-East Office Towers",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1862.0, 808.0), (1910.0, 882.0), (2018.0, 878.0), (1972.0, 750.0)],
-            "origin": (1936.0, 822.0),
-            "angle": -28.5,
-            "u_offsets": [-54, -18, 18, 54],
-            "v_offsets": [-51, -17, 17, 51],
-            "bsize": (26.0, 17.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Gav-Yam East Courtyard",
-            "reserve_plaza": False,
-            "max_blocks": 7,
-            "program_cycle": [
-                ("office_tower", "Gav-Yam Building 7 Tower", "tech_office"),
-                ("mixed_use_highrise", "Tech Park Cafe & Suites Tower", "cafe"),
-                ("office_tower", "Gav-Yam Building 8 R&D Tower", "tech_office"),
-                ("mixed_use_highrise", "Energy Blvd Bistro & Offices", "restaurant"),
-            ],
-        },
-        # ZONE 6: Gav-Yam SE Open Plot (south of Ha'Energya, north of Prof. Nathan Rozen)
-        {
-            "id": "Z6_gavyam_parking_se",
-            "label": "Gav-Yam South Gateway Towers",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1818.0, 705.0), (1868.0, 806.0), (1975.0, 748.0), (1945.0, 642.0)],
-            "origin": (1898.0, 732.0),
-            "angle": -28.5,
-            "u_offsets": [-64, -32, 0, 32, 64],
-            "v_offsets": [-54, -27, 0, 27, 54],
-            "bsize": (24.0, 15.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Rozen Gateway Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 12,
-            "program_cycle": [
-                ("office_tower", "Rozen Gateway R&D Tower", "tech_office"),
-                ("mixed_use_highrise", "South Tech Commons & Market", "supermarket"),
-                ("office_tower", "Quantum & Robotics Tower", "tech_office"),
-                ("mixed_use_highrise", "South Park Bistro & Lofts", "restaurant"),
-            ],
-        },
-        # ZONE 7a (V7): Expanded Western Eastern-Innovation Leg (east of Tsir HaZman, clearing IDF footprints & rail)
-        {
-            "id": "Z7a_gavyam_west_idf",
-            "label": "Gav-Yam Southeast Tower Strip",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(1958.0, 628.0), (2142.0, 628.0), (2142.0, 918.0), (2010.0, 918.0), (1958.0, 825.0)],
-            "origin": (2054.0, 785.0),
-            "angle": 4.0,
-            "u_offsets": [-72, -36, 0, 36, 72],
-            "v_offsets": [-128, -96, -64, -32, 0, 32, 64, 96],
-            "bsize": (25.5, 16.5),
-            "plaza_uv": (0.0, 32.0),
-            "plaza_name": "Tsir HaZman Pocket Square",
-            "reserve_plaza": False,
-            "max_blocks": 22,
-            "program_cycle": [
-                ("office_tower", "Tsir HaZman R&D Tower", "tech_office"),
-                ("mixed_use_highrise", "East Tech Mixed-Use Tower", "cafe"),
-                ("residential", "Gav-Yam Park Tower", "housing"),
-                ("mixed_use_highrise", "IDF Corridor Bistro & Offices", "restaurant"),
-                ("office_tower", "Negev Systems Campus Tower", "tech_office"),
-            ],
-        },
-        # ZONE 7b (V7): Complete Eastern Innovation Expanse & Meadow 700083548 (x=[2080..2410], y=[545..925])
-        {
-            "id": "Z7b_east_desert_quarter",
-            "label": "Eastern Innovation High-Rise District",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(2082.0, 560.0), (2410.0, 545.0), (2410.0, 924.0), (2112.0, 924.0)],
-            "origin": (2255.0, 745.0),
-            "angle": 4.0,
-            "u_offsets": [-160, -120, -80, -40, 0, 40, 80, 120, 160],
-            "v_offsets": [-162, -126, -90, -54, -18, 18, 54, 90, 126, 162],
-            "bsize": (28.0, 17.0),
-            "plaza_uv": (0.0, 54.0),
-            "plaza_name": "East Desert Innovation Square",
-            "reserve_plaza": True,
-            "max_blocks": 65,
-            "program_cycle": [
-                ("mixed_use_highrise", "East Desert Residential Tower & Cafe", "cafe"),
-                ("office_tower", "Negev Innovation Center Tower", "tech_office"),
-                ("mixed_use_highrise", "East District Bistro Tower", "restaurant"),
-                ("residential", "Desert Horizon Apartments", "housing"),
-                ("kindergarten", "East District Kindergarten", "kindergarten"),
-                ("mixed_use_infill", "East Quarter Supermarket & Flats", "supermarket"),
-                ("dormitory", "East Innovation Fellows Dorms", "dormitory"),
-                ("mixed_use_highrise", "East Promenade Shops & Towers", "shop"),
-            ],
-        },
-        # ZONE 15 (V7): Eastern Innovation Tract South & Mid (x=[1955..2410], y=[300..665] inside Way 789808035, clearing ALL rail & repair shop & IDF)
-        {
-            "id": "Z15_east_innovation_south",
-            "label": "Eastern Innovation South Campus Quarter",
-            "zone": "district_surround",
-            "tier": "high",
-            "boundary": [(1955.0, 305.0), (2410.0, 290.0), (2410.0, 652.0), (1955.0, 668.0)],
-            "origin": (2185.0, 480.0),
-            "angle": -28.0,
-            "u_offsets": [-238, -204, -170, -136, -102, -68, -34, 0, 34, 68, 102, 136, 170, 204, 238],
-            "v_offsets": [-180, -150, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150, 180],
-            "bsize": (24.0, 15.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "East Innovation South Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 60,
-            "program_cycle": [
-                ("office_tower", "East Innovation Campus Tower", "tech_office"),
-                ("mixed_use_highrise", "South Innovation Hub & Cafe", "cafe"),
-                ("office_tower", "Applied R&D Logistics Tower", "tech_office"),
-                ("mixed_use_highrise", "East District Kitchen & Residences", "restaurant"),
-                ("residential", "Innovation East Park Residences", "housing"),
-                ("mixed_use_infill", "Neighborhood Market & Studios", "supermarket"),
-                ("kindergarten", "East Innovation South Kindergarten", "kindergarten"),
-            ],
-        },
-        # Existing P4 upgraded (V7): Gav-Yam NE Village expanded north to y=1192 inside Way 451774118
-        {
-            "id": "P4_gavyam_ne_village",
-            "label": "Gav-Yam NE Innovation Village",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(2018.0, 948.0), (2148.0, 954.0), (2146.0, 1110.0), (2045.0, 1192.0), (1998.0, 1148.0)],
-            "origin": (2075.0, 1055.0),
-            "angle": 4.0,
-            "u_offsets": [-54, -24, 6, 36, 66],
-            "v_offsets": [-90, -60, -30, 0, 30, 60, 90, 120],
-            "bsize": (22.5, 15.0),
-            "plaza_uv": (6.0, -60.0),
-            "plaza_name": "Gav-Yam NE Courtyard",
-            "reserve_plaza": False,
-            "max_blocks": 20,
-            "program_cycle": [
-                ("mixed_use_highrise", "Torat HaYahasut Tower & Cafe", "cafe"),
-                ("kindergarten", "Gav-Yam NE Kindergarten", "kindergarten"),
-                ("mixed_use_highrise", "Tech Park Dining Tower", "restaurant"),
-                ("residential", "Gav-Yam Live-Work Tower", "housing"),
-                ("mixed_use_infill", "Innovation Corner Shops & Flats", "shop"),
-                ("office_tower", "Gav-Yam NE Venture Tower", "tech_office"),
-            ],
-        },
-        # Existing P5 upgraded (V7): Gav-Yam East Meadow North
-        {
-            "id": "P5_gavyam_east_meadow",
-            "label": "Gav-Yam East North Quarter",
-            "zone": "gavyam_tech",
-            "tier": "high",
-            "boundary": [(2168.0, 916.0), (2408.0, 916.0), (2408.0, 1126.0), (2168.0, 1126.0)],
-            "origin": (2288.0, 1020.0),
-            "angle": 4.0,
-            "u_offsets": [-95, -57, -19, 19, 57, 95],
-            "v_offsets": [-72, -36, 0, 36, 72],
-            "bsize": (28.0, 17.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "East Innovation Courtyard Plaza",
-            "reserve_plaza": True,
-            "max_blocks": 22,
-            "program_cycle": [
-                ("mixed_use_highrise", "East Village Cafe Tower", "cafe"),
-                ("residential", "East Innovation Residences", "housing"),
-                ("kindergarten", "East Quarter Kindergarten", "kindergarten"),
-                ("mixed_use_highrise", "Negev Kitchen & Lofts Tower", "restaurant"),
-                ("mixed_use_infill", "East Grocer & Flats", "supermarket"),
-                ("dormitory", "Research Park Dormitory", "dormitory"),
-            ],
-        },
-        # ZONE 8: Linear Rail Strip North-West (N of active mainline, S of Nathan Rozen, W of Mexico Skywalk)
-        {
-            "id": "Z8_rail_north_west",
-            "label": "Railside Linear Strip NW",
-            "zone": "north_innovation_open",
-            "tier": "mid",
-            "railside_tod": True,
-            "boundary": [(1252.0, 888.0), (1380.0, 824.0), (1402.0, 912.0), (1280.0, 976.0)],
-            "origin": (1325.0, 902.0),
-            "angle": -28.0,
-            "u_offsets": [-64, -32, 0, 32, 64],
-            "v_offsets": [-14, 14],
-            "bsize": (24.0, 13.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Railside Strip NW Pocket",
-            "reserve_plaza": False,
-            "max_blocks": 5,
-            "program_cycle": [
-                ("mixed_use_infill", "Railside Cafe & Lofts NW", "cafe"),
-                ("mixed_use_highrise", "Transit Linear Tower NW", "restaurant"),
-                ("mixed_use_infill", "Rail Promenade Shops & Flats", "shop"),
-            ],
-        },
-        # ZONE 9: Linear Rail Strip North-Mid (N of active mainline, S of Nathan Rozen, between Mexico Skywalk & Double Helix)
-        {
-            "id": "Z9_rail_north_mid",
-            "label": "Railside Linear Strip Central",
-            "zone": "north_innovation_open",
-            "tier": "mid",
-            "railside_tod": True,
-            "boundary": [(1398.0, 818.0), (1532.0, 748.0), (1558.0, 845.0), (1425.0, 908.0)],
-            "origin": (1468.0, 838.0),
-            "angle": -28.5,
-            "u_offsets": [-64, -32, 0, 32, 64],
-            "v_offsets": [-14, 14],
-            "bsize": (24.0, 13.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Helix West Pocket",
-            "reserve_plaza": False,
-            "max_blocks": 5,
-            "program_cycle": [
-                ("mixed_use_highrise", "Helix Gateway Mixed-Use", "cafe"),
-                ("mixed_use_infill", "Trackside Bistro & Studios", "restaurant"),
-                ("mixed_use_infill", "Commuter Market & Flats", "shop"),
-            ],
-        },
-        # ZONE 10: Linear Rail Strip North-East (N of active mainline, S of Nathan Rozen, E of Double Helix)
-        {
-            "id": "Z10_rail_north_east",
-            "label": "Railside Linear Strip East",
-            "zone": "gavyam_tech",
-            "tier": "mid",
-            "railside_tod": True,
-            "boundary": [(1572.0, 718.0), (1718.0, 642.0), (1745.0, 738.0), (1605.0, 812.0)],
-            "origin": (1662.0, 728.0),
-            "angle": -30.0,
-            "u_offsets": [-64, -32, 0, 32, 64],
-            "v_offsets": [-14, 14],
-            "bsize": (24.0, 13.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Helix East Pocket",
-            "reserve_plaza": False,
-            "max_blocks": 5,
-            "program_cycle": [
-                ("office_tower", "Helix East Tech Loft", "tech_office"),
-                ("mixed_use_infill", "Rozen Railside Cafe & Flats", "cafe"),
-                ("mixed_use_highrise", "Station East Mixed-Use", "restaurant"),
-            ],
-        },
-        # ZONE 11a: Linear Rail Strip South-West (S of mainline, N of Mexico Bridge path, W of Mexico Skywalk)
-        {
-            "id": "Z11a_rail_south_west",
-            "label": "Mexico Railside Strip West",
-            "zone": "north_innovation_open",
-            "tier": "mid",
-            "railside_tod": True,
-            "boundary": [(1220.0, 782.0), (1348.0, 778.0), (1348.0, 858.0), (1220.0, 872.0)],
-            "origin": (1285.0, 822.0),
-            "angle": -24.0,
-            "u_offsets": [-48, -16, 16, 48],
-            "v_offsets": [-16, 8, 30],
-            "bsize": (22.0, 12.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Mexico Railside Pocket",
-            "reserve_plaza": False,
-            "max_blocks": 5,
-            "program_cycle": [
-                ("mixed_use_infill", "Mexico Gate Espresso & Flats", "cafe"),
-                ("dormitory", "Mexico Bridge Student Suites", "dormitory"),
-                ("mixed_use_infill", "Railside Bookshop & Lofts", "shop"),
-            ],
-        },
-        # ZONE 11b: Linear Rail Strip South-Mid (S of mainline, N of Mexico Bridge path, E of Mexico Skywalk)
-        {
-            "id": "Z11b_rail_south_mid",
-            "label": "Mexico Railside Strip East",
-            "zone": "train_station",
-            "tier": "mid",
-            "railside_tod": True,
-            "boundary": [(1358.0, 738.0), (1462.0, 708.0), (1470.0, 775.0), (1368.0, 812.0)],
-            "origin": (1412.0, 766.0),
-            "angle": -26.0,
-            "u_offsets": [-30, 0, 30],
-            "v_offsets": [-10, 10],
-            "bsize": (20.0, 11.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Station Approach Pocket",
-            "reserve_plaza": False,
-            "max_blocks": 3,
-            "program_cycle": [
-                ("mixed_use_infill", "Station Approach Cafe & Flats", "cafe"),
-                ("mixed_use_infill", "Transit Corner Bistro & Studios", "restaurant"),
-            ],
-        },
-        # Existing P3: Station West Forecourt (S of Mexico Bridge path, W of Station Hub)
-        {
-            "id": "P3_station_south_forecourt",
-            "label": "Station West Mixed-Use Forecourt",
-            "zone": "north_innovation_open",
-            "tier": "mid",
-            "boundary": [(1292.0, 648.0), (1422.0, 646.0), (1435.0, 718.0), (1315.0, 742.0)],
-            "origin": (1365.0, 690.0),
-            "angle": -20.0,
-            "u_offsets": [-54, -18, 18, 54],
-            "v_offsets": [-30, 0, 30],
-            "bsize": (25.0, 15.5),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Station West Transit Plaza",
-            "reserve_plaza": False,
-            "max_blocks": 6,
-            "program_cycle": [
-                ("mixed_use_infill", "Station Forecourt Cafe & Flats", "cafe"),
-                ("dormitory", "Mexico Bridge Student Dorm", "dormitory"),
-                ("mixed_use_infill", "Transit Bistro & Studios", "restaurant"),
-                ("mixed_use_infill", "Station Grocer & Apartments", "supermarket"),
-                ("mixed_use_infill", "Commuter Bookshop & Flats", "shop"),
-            ],
-        },
-        # ZONE 12: HUGE Beer-Sheva North Train Station South Surface Parking Lot -> Signature 10-15F TOD Hub!
-        {
-            "id": "Z12_station_south_hub",
-            "label": "Beer-Sheva North Station High-Rise TOD Hub",
-            "zone": "train_station",
-            "tier": "high",
-            "boundary": [(1454.0, 562.0), (1565.0, 456.0), (1670.0, 515.0), (1670.0, 622.0), (1565.0, 678.0), (1488.0, 672.0), (1454.0, 612.0)],
-            "origin": (1562.0, 574.0),
-            "angle": -30.0,
-            "u_offsets": [-95, -57, -19, 19, 57, 95],
-            "v_offsets": [-68, -34, 0, 34, 68],
-            "bsize": (28.0, 17.0),
-            "plaza_uv": (0.0, 0.0),
-            "plaza_name": "Station Grand Transit Square",
-            "reserve_plaza": True,
-            "max_blocks": 16,
-            "program_cycle": [
-                ("office_tower", "Beer-Sheva Central Station Office Tower", "tech_office"),
-                ("mixed_use_highrise", "Station Plaza Tower & Cafe", "cafe"),
-                ("mixed_use_highrise", "Negev Gateway Residences & Bistro", "restaurant"),
-                ("dormitory", "Station Transit Student Tower", "dormitory"),
-                ("mixed_use_highrise", "Station Concourse Market & Lofts", "supermarket"),
-                ("office_tower", "Innovation Transit Exchange Tower", "tech_office"),
-                ("residential", "Station South Residences", "housing"),
-                ("mixed_use_infill", "Transit Arcade Shops & Flats", "shop"),
-            ],
-        },
-    ]
+    def wing_c_left(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5, -gap * 0.5
+        v0, v1 = -d * 0.5, d * 0.5
+        return [(u0, v0), (u1, v0), (u1, v0 + t), (u0 + t, v0 + t), (u0 + t, v1 - t), (u1, v1 - t), (u1, v1), (u0, v1)]
+
+    def wing_c_right(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = gap * 0.5, w * 0.5
+        v0, v1 = -d * 0.5, d * 0.5
+        return [(u0, v0), (u1, v0), (u1, v1), (u0, v1), (u0, v1 - t), (u1 - t, v1 - t), (u1 - t, v0 + t), (u0, v0 + t)]
+
+    def wing_u_south(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5, w * 0.5
+        v0, v1 = -d * 0.5, d * 0.5 - t - gap
+        return [(u0, v0), (u1, v0), (u1, v1), (u1 - t, v1), (u1 - t, v0 + t), (u0 + t, v0 + t), (u0 + t, v1), (u0, v1)]
+
+    def wing_u_north(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5, w * 0.5
+        v0, v1 = -d * 0.5 + t + gap, d * 0.5
+        return [(u0, v0), (u0 + t, v0), (u0 + t, v1 - t), (u1 - t, v1 - t), (u1 - t, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+    def wing_bar_top(w: float, d: float, t: float) -> list[tuple[float, float]]:
+        return [(-w * 0.5, d * 0.5 - t), (w * 0.5, d * 0.5 - t), (w * 0.5, d * 0.5), (-w * 0.5, d * 0.5)]
+
+    def wing_bar_bot(w: float, d: float, t: float) -> list[tuple[float, float]]:
+        return [(-w * 0.5, -d * 0.5), (w * 0.5, -d * 0.5), (w * 0.5, -d * 0.5 + t), (-w * 0.5, -d * 0.5 + t)]
+
+    def wing_bar_left(w: float, d: float, t: float) -> list[tuple[float, float]]:
+        return [(-w * 0.5, -d * 0.5), (-w * 0.5 + t, -d * 0.5), (-w * 0.5 + t, d * 0.5), (-w * 0.5, d * 0.5)]
+
+    def wing_bar_right(w: float, d: float, t: float) -> list[tuple[float, float]]:
+        return [(w * 0.5 - t, -d * 0.5), (w * 0.5, -d * 0.5), (w * 0.5, d * 0.5), (w * 0.5 - t, d * 0.5)]
+
+    def wing_l_sw(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5, w * 0.5 - t - gap
+        v0, v1 = -d * 0.5, d * 0.5 - t - gap
+        return [(u0, v0), (u1, v0), (u1, v0 + t), (u0 + t, v0 + t), (u0 + t, v1), (u0, v1)]
+
+    def wing_l_ne(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5 + t + gap, w * 0.5
+        v0, v1 = -d * 0.5 + t + gap, d * 0.5
+        return [(u0, v1 - t), (u1 - t, v1 - t), (u1 - t, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+    def wing_l_nw(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5, w * 0.5 - gap * 0.5
+        v0, v1 = -d * 0.5 + t + gap, d * 0.5
+        return [(u0, v0), (u0 + t, v0), (u0 + t, v1 - t), (u1, v1 - t), (u1, v1), (u0, v1)]
+
+    def wing_l_se(w: float, d: float, t: float, gap: float) -> list[tuple[float, float]]:
+        u0, u1 = -w * 0.5 + gap * 0.5, w * 0.5
+        v0, v1 = -d * 0.5, d * 0.5 - t - gap
+        return [(u0, v0), (u1, v0), (u1, v1), (u1 - t, v1), (u1 - t, v0 + t), (u0, v0 + t)]
+
+    def make_courtyard_wings(cx: float, cy: float, angle: float, w: float, d: float, t: float, gap: float, pattern: str) -> list[list[tuple[float, float]]]:
+        if pattern == "double_c":
+            l_wings = [wing_c_left(w, d, t, gap), wing_c_right(w, d, t, gap)]
+        elif pattern == "u_south_bar":
+            l_wings = [wing_u_south(w, d, t, gap), wing_bar_top(w, d, t)]
+        elif pattern == "u_north_bar":
+            l_wings = [wing_u_north(w, d, t, gap), wing_bar_bot(w, d, t)]
+        elif pattern == "pinwheel_2l":
+            l_wings = [wing_l_sw(w, d, t, gap), wing_l_ne(w, d, t, gap)]
+        elif pattern == "split_l_c":
+            l_wings = [wing_l_nw(w, d, t, gap), wing_l_se(w, d, t, gap)]
+        elif pattern == "u_south_open":
+            l_wings = [wing_u_south(w, d, t, 0.0)]
+        elif pattern == "u_north_open":
+            l_wings = [wing_u_north(w, d, t, 0.0)]
+        elif pattern == "l_sw":
+            l_wings = [wing_l_sw(w, d, t, 0.0)]
+        elif pattern == "l_ne":
+            l_wings = [wing_l_ne(w, d, t, 0.0)]
+        elif pattern == "l_nw":
+            l_wings = [wing_l_nw(w, d, t, 0.0)]
+        elif pattern == "l_se":
+            l_wings = [wing_l_se(w, d, t, 0.0)]
+        else:
+            l_wings = [wing_c_left(w, d, t, gap), wing_c_right(w, d, t, gap)]
+        return [to_world(cx, cy, angle, lw) for lw in l_wings]
 
     infill_buildings: list[dict[str, Any]] = []
     infill_pois: list[dict[str, Any]] = []
     infill_interventions: list[dict[str, Any]] = []
-    infill_walk_links: list[tuple[tuple[float, float], tuple[float, float], float, str]] = []
-    parcel_grids: list[tuple[dict[str, Any], set[tuple[int, int]], float, float, float, float, float, float]] = []
+    raw_walk_links: list[tuple[tuple[float, float], tuple[float, float], float, str]] = []
 
     b_counter = 1
     p_counter = 1
 
     poi_defaults = {
-        "housing": (0.0, 24.0, 220, 0.72, "free"),
-        "dormitory": (0.0, 24.0, 200, 0.74, "free"),
-        "campus_building": (7.0, 22.0, 240, 0.78, "free"),
-        "tech_office": (7.0, 21.0, 280, 0.74, "free"),
-        "cafe": (6.5, 23.0, 60, 0.84, "mid"),
-        "restaurant": (11.0, 23.5, 85, 0.82, "mid"),
-        "supermarket": (7.0, 22.5, 110, 0.78, "low"),
-        "shop": (8.0, 21.5, 50, 0.80, "mid"),
-        "kindergarten": (7.0, 17.5, 55, 0.84, "free"),
-        "shaded_plaza": (0.0, 24.0, 150, 0.88, "free"),
+        "housing": (0.0, 24.0, 220, 0.78, "free"),
+        "dormitory": (0.0, 24.0, 200, 0.80, "free"),
+        "campus_building": (7.0, 22.0, 240, 0.82, "free"),
+        "tech_office": (7.0, 21.0, 280, 0.78, "free"),
+        "cafe": (6.5, 23.0, 60, 0.86, "mid"),
+        "restaurant": (11.0, 23.5, 85, 0.84, "mid"),
+        "supermarket": (7.0, 22.5, 110, 0.82, "low"),
+        "shop": (8.0, 21.5, 50, 0.84, "mid"),
+        "kindergarten": (7.0, 17.5, 55, 0.86, "free"),
+        "shaded_plaza": (0.0, 24.0, 180, 0.91, "free"),
     }
 
-    for cl in parcels:
-        ox, oy = cl["origin"]
-        ang = cl["angle"]
+    BGU_SIDE_ZONES = {
+        "Z1_bgu_north_quarter", "Z8_rail_north_west", "Z9_rail_north_mid",
+        "Z11a_rail_south_west", "Z11b_rail_south_mid", "N1_bgu_north_parking",
+        "N3_bgu_east_parking", "N8_north_campus_ne", "N9_hanani_north_strip",
+    }
+    HOUSING_CATS = {"residential", "dormitory", "mixed_use_infill", "mixed_use_highrise"}
+
+    def enforce_rail_buffer(zone_id: str, category: str, poly: list[tuple[float, float]]) -> str:
+        bb = poly_bbox(poly)
+        d_rail = _poly_min_dist_to_segs(poly, bb, all_rail_segs, max_pad=130.0)
+        if d_rail < 55.0:
+            return "bgu_academic" if zone_id in BGU_SIDE_ZONES else "office_tower"
+        if d_rail < 85.0 and category == "kindergarten":
+            return "mixed_use_infill"
+        if category == "kindergarten":
+            d_art = _poly_min_dist_to_segs(poly, bb, arterial_road_segs, max_pad=30.0)
+            if d_art < 18.0:
+                return "mixed_use_infill"
+        return category
+
+    def add_subdivided_link(pa: tuple[float, float], pb: tuple[float, float], shade: float, kind: str, max_seg_m: float = 55.0):
+        d = dist2d(pa, pb)
+        if d < 1.0:
+            return
+        steps = max(1, int(math.ceil(d / max_seg_m)))
+        pts = [
+            (r1(pa[0] + (pb[0] - pa[0]) * (i / steps)), r1(pa[1] + (pb[1] - pa[1]) * (i / steps)))
+            for i in range(steps + 1)
+        ]
+        for q0, q1 in zip(pts, pts[1:]):
+            if dist2d(q0, q1) >= 1.0:
+                raw_walk_links.append((q0, q1, shade, kind))
+
+    def emit_wing_and_pois(
+        zone_id: str,
+        b_cat: str,
+        levels: int,
+        poly: list[tuple[float, float]],
+        b_label: str,
+        enforce_buf: bool = True,
+        floor_h: float = 3.5,
+        is_highrise_override: bool | None = None,
+    ):
+        nonlocal b_counter, p_counter
+        if enforce_buf:
+            b_cat = enforce_rail_buffer(zone_id, b_cat, poly)
+        if b_cat == "kindergarten":
+            levels = min(levels, 2)
+            hm = r1(4.8 + (b_counter % 3) * 0.8)
+            is_hr = False
+            podium_h = 0.0
+        else:
+            hm = r1(levels * floor_h)
+            is_hr = bool(is_highrise_override) if is_highrise_override is not None else (levels >= 8)
+            podium_h = r1(7.5) if is_hr else 0.0
+
+        placed_polys.append((poly_bbox(poly), poly))
+        area, (bcx, bcy) = poly_area_centroid(poly)
+        zone = classify_zone(bcx, bcy)
+        bid = f"b_infill_{b_counter:03d}"
+        infill_buildings.append(
+            {
+                "id": bid,
+                "osm_id": None,
+                "name": f"{b_label} #{b_counter}",
+                "category": b_cat,
+                "zone": zone,
+                "footprint": [[r1(x), r1(y)] for x, y in poly],
+                "centroid": [r1(bcx), r1(bcy)],
+                "area_m2": r1(area),
+                "height_m": hm,
+                "levels": int(levels),
+                "height_source": "infill_plan",
+                "is_highrise": is_hr,
+                "podium_height_m": podium_h,
+                "node_id": -1,
+                "is_infill": True,
+            }
+        )
+        cur_num = b_counter
+        b_counter += 1
+
+        # Pick POI coordinate on perimeter vertex/edge outside wing so POI stays clear and valid
+        vx0, vy0 = poly[0]
+        vx1, vy1 = poly[1]
+        px_front = r1(max(12.0, min(osm.width_m - 12.0, (vx0 + vx1) * 0.5)))
+        py_front = r1(max(12.0, min(osm.height_m - 12.0, (vy0 + vy1) * 0.5)))
+        vx2, vy2 = poly[len(poly) // 2]
+        px_back = r1(max(12.0, min(osm.width_m - 12.0, vx2)))
+        py_back = r1(max(12.0, min(osm.height_m - 12.0, vy2)))
+
+        def add_infill_poi(pname: str, pkind: str, px: float, py: float, cap_override: int | None = None):
+            nonlocal p_counter
+            oh, ch, cap, sh, pt = poi_defaults[pkind]
+            infill_pois.append(
+                {
+                    "id": f"poi_infill_{p_counter:03d}",
+                    "name": pname,
+                    "kind": pkind,
+                    "x": px,
+                    "y": py,
+                    "node_id": -1,
+                    "zone": classify_zone(px, py),
+                    "open_hour": oh,
+                    "close_hour": ch,
+                    "capacity": cap_override or cap,
+                    "shade": sh,
+                    "price_tier": pt,
+                    "is_infill": True,
+                }
+            )
+            p_counter += 1
+
+        if b_cat == "kindergarten":
+            add_infill_poi(f"{b_label} #{cur_num}", "kindergarten", px_front, py_front)
+        elif b_cat == "dormitory":
+            add_infill_poi(f"{b_label} #{cur_num}", "dormitory", px_front, py_front)
+            if cur_num % 3 == 0:
+                add_infill_poi(f"Dorm Courtyard Cafe #{cur_num}", "cafe", px_back, py_back)
+        elif b_cat == "residential":
+            add_infill_poi(f"{b_label} #{cur_num}", "housing", px_front, py_front)
+            if cur_num % 4 == 0:
+                add_infill_poi(f"Courtyard Corner Shop #{cur_num}", "shop", px_back, py_back)
+        elif b_cat in ("mixed_use_infill", "mixed_use_highrise"):
+            ground_cycle = ("cafe", "restaurant", "shop", "supermarket")
+            gk = ground_cycle[cur_num % len(ground_cycle)]
+            add_infill_poi(f"{b_label} {gk.title()} #{cur_num}", gk, px_front, py_front)
+            add_infill_poi(f"Upper Residences #{cur_num}", "housing", px_back, py_back, cap_override=(280 if b_cat == "mixed_use_highrise" else 220))
+        elif b_cat == "office_tower":
+            add_infill_poi(f"{b_label} #{cur_num}", "tech_office", px_front, py_front)
+            gk = "cafe" if cur_num % 2 == 0 else "restaurant"
+            add_infill_poi(f"Podium {gk.title()} #{cur_num}", gk, px_back, py_back)
+        elif b_cat == "bgu_academic":
+            add_infill_poi(f"{b_label} #{cur_num}", "campus_building", px_front, py_front)
+            gk = "cafe" if cur_num % 2 == 0 else "restaurant"
+            add_infill_poi(f"Campus Arcade {gk.title()} #{cur_num}", gk, px_back, py_back)
+
+    # -------------------------------------------------------------------------
+    # 1. Emit the 8 Green Pocket Parks (interventions + shaded_plaza POIs + walks)
+    # -------------------------------------------------------------------------
+    for pid, plabel, pcx, pcy, pw_m, ph_m, pang in pocket_park_specs:
+        pp = rect_footprint(pcx, pcy, pw_m, ph_m, pang)
+        z_pk = classify_zone(pcx, pcy)
+        infill_interventions.append(
+            {
+                "id": pid,
+                "kind": "shaded_plaza",
+                "label": plabel,
+                "geometry_type": "polygon",
+                "geometry": [[x, y] for x, y in pp],
+                "zone": z_pk,
+            }
+        )
+        oh, ch, cap, sh, pt = poi_defaults["shaded_plaza"]
+        infill_pois.append(
+            {
+                "id": f"poi_infill_{p_counter:03d}",
+                "name": plabel,
+                "kind": "shaded_plaza",
+                "x": r1(pcx),
+                "y": r1(pcy),
+                "node_id": -1,
+                "zone": z_pk,
+                "open_hour": oh,
+                "close_hour": ch,
+                "capacity": cap,
+                "shade": sh,
+                "price_tier": pt,
+                "is_infill": True,
+            }
+        )
+        p_counter += 1
+
+        # Add shaded park paths (cross + perimeter) subdivided <= 55m
+        rad = math.radians(pang)
+        ca, sa = math.cos(rad), math.sin(rad)
+        def pk_pt(u: float, v: float) -> tuple[float, float]:
+            return (r1(pcx + u * ca - v * sa), r1(pcy + u * sa + v * ca))
+        hw, hh = pw_m * 0.5, ph_m * 0.5
+        c_sw, c_se, c_ne, c_nw = pk_pt(-hw, -hh), pk_pt(hw, -hh), pk_pt(hw, hh), pk_pt(-hw, hh)
+        for q0, q1 in ((c_sw, c_se), (c_se, c_ne), (c_ne, c_nw), (c_nw, c_sw), (pk_pt(-hw, 0.0), pk_pt(hw, 0.0)), (pk_pt(0.0, -hh), pk_pt(0.0, hh))):
+            add_subdivided_link(q0, q1, 0.90, "footway", max_seg_m=55.0)
+
+    # -------------------------------------------------------------------------
+    # 2. Z1 North Campus (Synced to Chyutin Architects' 11 exact wings & walks!)
+    # -------------------------------------------------------------------------
+    bgu_north_poly = clean_ring(osm.way_pts(OSM_WAY_BGU_NORTH_CAMPUS))
+    infill_interventions.append(
+        {
+            "id": "int_infill_Z1_bgu_north_quarter",
+            "kind": "mixed_use_infill",
+            "label": "BGU Northern Campus (Chyutin Research & Mixed-Use Quarter)",
+            "geometry_type": "polygon",
+            "geometry": [[r1(x), r1(y)] for x, y in bgu_north_poly],
+            "zone": "north_innovation_open",
+        }
+    )
+
+    ang_nc = math.radians(25.0)
+    cnc, snc = math.cos(ang_nc), math.sin(ang_nc)
+    def nc_xy(uv):
+        u, v = uv
+        return (r1(1045.0 + u * cnc + v * snc), r1(1070.0 - u * snc + v * cnc))
+
+    nc_wings = [
+        ("Southern research court", "bgu_academic", 5, [[26,7],[101,7],[101,62],[86,62],[86,23],[42,23],[42,52],[26,52]]),
+        ("Conference centre", "bgu_academic", 3, [[128,3],[190,3],[202,23],[180,42],[128,30]]),
+        ("Applied sciences", "bgu_academic", 6, [[25,78],[106,78],[106,139],[91,139],[91,95],[42,95],[42,123],[25,123]]),
+        ("Engineering laboratories", "bgu_academic", 5, [[127,66],[213,66],[213,118],[196,118],[196,83],[143,83],[143,111],[127,111]]),
+        ("Northern research court", "bgu_academic", 5, [[26,164],[108,164],[108,224],[90,224],[90,181],[42,181],[42,212],[26,212]]),
+        ("Teaching laboratories", "bgu_academic", 6, [[134,151],[220,151],[220,214],[203,214],[203,168],[150,168],[150,196],[134,196]]),
+        ("South teaching wing", "bgu_academic", 5, [[-68,55],[-13,55],[-13,79],[-27,79],[-27,71],[-68,71]]),
+        ("Central teaching wing", "bgu_academic", 5, [[-114,125],[-13,125],[-13,152],[-30,152],[-30,141],[-114,141]]),
+        ("Forum classrooms", "bgu_academic", 5, [[-147,204],[-13,204],[-13,230],[-33,230],[-33,220],[-147,220]]),
+        ("Ramot faculty residences", "dormitory", 4, [[-166,321],[-70,321],[-70,339],[-149,339],[-149,349],[-166,349]]),
+        ("Entrance square residences", "dormitory", 4, [[-81,277],[-21,277],[-21,308],[-38,308],[-38,293],[-81,293]]),
+    ]
+    for wname, wcat, wlv, wshape in nc_wings:
+        wpoly = [nc_xy(p) for p in wshape]
+        emit_wing_and_pois("Z1_bgu_north_quarter", wcat, wlv, wpoly, wname, enforce_buf=False, floor_h=3.7, is_highrise_override=False)
+
+    nc_squares = [
+        ("int_plaza_Z1_bgu_north_quarter", "North Campus Innovation Square", [nc_xy(p) for p in [[-18,15],[15,2],[27,2],[27,46],[-18,46]]]),
+        ("int_plaza_Z1_bgu_north_quarter_2", "Chyutin North Campus Commons", [nc_xy(p) for p in [[-24,316],[24,316],[24,350],[-24,350]]]),
+    ]
+    for spid, spname, sqpoly in nc_squares:
+        _, (scx, scy) = poly_area_centroid(sqpoly)
+        infill_interventions.append(
+            {
+                "id": spid,
+                "kind": "shaded_plaza",
+                "label": spname,
+                "geometry_type": "polygon",
+                "geometry": [[x, y] for x, y in sqpoly],
+                "zone": classify_zone(scx, scy),
+            }
+        )
+        oh, ch, cap, sh, pt = poi_defaults["shaded_plaza"]
+        infill_pois.append(
+            {
+                "id": f"poi_infill_{p_counter:03d}",
+                "name": spname,
+                "kind": "shaded_plaza",
+                "x": r1(scx),
+                "y": r1(scy),
+                "node_id": -1,
+                "zone": classify_zone(scx, scy),
+                "open_hour": oh,
+                "close_hour": ch,
+                "capacity": cap,
+                "shade": sh,
+                "price_tier": pt,
+                "is_infill": True,
+            }
+        )
+        p_counter += 1
+
+    nc_walks = [
+        [[0,358],[0,28],[-10,5]],
+        [[-10,5],[-40,26],[-72,31]],
+        [[-10,5],[52,-10],[111,-20],[157,-36]],
+        [[-105,96],[0,96],[13,96],[13,66],[119,66],[119,40]],
+        [[-148,173],[0,173],[14,173],[14,150],[120,150],[120,127],[219,127]],
+        [[-193,289],[-99,256],[0,256],[120,250],[222,250]],
+        [[-72,31],[-87,70],[-123,111],[-157,153],[-185,183]],
+        [[-185,183],[-230,189],[-268,216],[-239,277],[-193,289]],
+        [[120,40],[120,250]],
+    ]
+    for wpts in nc_walks:
+        w_world = [nc_xy(p) for p in wpts]
+        for a_pt, b_pt in zip(w_world, w_world[1:]):
+            add_subdivided_link(a_pt, b_pt, 0.88, "promenade", max_seg_m=55.0)
+
+    # -------------------------------------------------------------------------
+    # 3. Unified -28.5 deg Desert Courtyard Grid Across ALL S3 Parcels Outside Z1
+    # -------------------------------------------------------------------------
+    s3_parcels = [
+        ("Z2a_railside_commons", "Railside Commons & Gav-Yam West Village", "north_innovation_open",
+         [(1305.0, 912.0), (1440.0, 838.0), (1555.0, 860.0), (1665.0, 938.0), (1620.0, 1018.0), (1430.0, 992.0), (1320.0, 968.0)],
+         (1485.0, 935.0), -28.5, 56.0, 46.0, 48.0, 38.0, 11.0, 3.8,
+         [5, 6, 5, 6], ["mixed_use_infill", "residential", "dormitory", "kindergarten", "mixed_use_infill"],
+         ["double_c", "u_south_bar", "pinwheel_2l", "u_north_bar"], 2.2, 3.5, 6.0),
+        ("Z2b_north_triangle", "Railside North Triangle & Meadow 362319872", "north_innovation_open",
+         [(1432.0, 942.0), (1513.0, 894.0), (1695.0, 930.0), (1704.0, 1078.0), (1695.0, 1094.0), (1592.0, 1082.0), (1540.0, 1038.0)],
+         (1605.0, 1002.0), -28.5, 50.0, 42.0, 44.0, 34.0, 10.5, 3.8,
+         [5, 6, 5, 6], ["mixed_use_infill", "residential", "office_tower", "dormitory"],
+         ["double_c", "pinwheel_2l", "u_north_bar", "u_south_bar"], 2.2, 3.5, 6.0),
+        ("Z14_gavyam_west_plaza", "Gav-Yam West Gateway Towers", "gavyam_tech",
+         [(1550.0, 832.0), (1685.0, 828.0), (1695.0, 935.0), (1560.0, 935.0)],
+         (1618.0, 886.0), -28.5, 40.0, 34.0, 34.0, 26.0, 9.5, 3.5,
+         [6, 6, 5], ["office_tower", "office_tower", "mixed_use_infill"],
+         ["double_c", "u_south_bar", "u_north_open"], 2.0, 3.2, 5.5),
+        ("Z14b_gavyam_sw_terrace", "Gav-Yam Southwest Terrace Towers", "gavyam_tech",
+         [(1605.0, 770.0), (1735.0, 715.0), (1765.0, 765.0), (1742.0, 862.0), (1625.0, 855.0)],
+         (1688.0, 795.0), -28.5, 46.0, 38.0, 38.0, 30.0, 10.0, 3.6,
+         [6, 5, 6], ["office_tower", "mixed_use_infill", "office_tower"],
+         ["double_c", "pinwheel_2l"], 2.0, 3.2, 5.5),
+        ("Z13a_gavyam_central_parking", "Gav-Yam North-Central Quarter", "gavyam_tech",
+         [(1780.0, 926.0), (1904.0, 926.0), (1904.0, 1074.0), (1815.0, 1054.0), (1780.0, 1005.0)],
+         (1856.0, 992.0), -28.5, 42.0, 38.0, 36.0, 30.0, 9.5, 3.5,
+         [6, 5, 6], ["office_tower", "mixed_use_infill", "residential"],
+         ["double_c", "u_south_bar", "pinwheel_2l"], 2.0, 3.2, 6.0),
+        ("Z13b_gavyam_north_parking", "Gav-Yam North Innovation Quarter", "gavyam_tech",
+         [(1885.0, 928.0), (2044.0, 932.0), (2042.0, 1164.0), (1985.0, 1156.0), (1882.0, 1075.0)],
+         (1985.0, 1060.0), -28.5, 44.0, 38.0, 36.0, 30.0, 9.5, 3.5,
+         [6, 5, 5, 6], ["office_tower", "mixed_use_infill", "residential", "kindergarten"],
+         ["double_c", "pinwheel_2l", "u_north_bar"], 2.0, 3.2, 6.0),
+        ("Z3_gavyam_wedge", "Gav-Yam Central Innovation Anchor", "gavyam_tech",
+         [(1750.0, 868.0), (1884.0, 868.0), (1856.0, 804.0)],
+         (1825.0, 848.0), -28.5, 34.0, 28.0, 30.0, 22.0, 9.0, 3.5,
+         [8, 6], ["office_tower", "mixed_use_highrise"],
+         ["u_south_open", "l_sw"], 2.0, 3.2, 6.0),
+        ("Z4_gavyam_parking_west", "Gav-Yam West Quarter", "gavyam_tech",
+         [(1710.0, 768.0), (1754.0, 864.0), (1856.0, 814.0), (1818.0, 718.0)],
+         (1784.0, 790.0), -28.5, 44.0, 38.0, 38.0, 30.0, 10.0, 3.6,
+         [8, 6, 9, 5], ["office_tower", "mixed_use_highrise", "office_tower", "mixed_use_infill"],
+         ["double_c", "pinwheel_2l"], 2.0, 3.2, 6.0),
+        ("Z5_gavyam_parking_ne", "Gav-Yam Central-East Quarter", "gavyam_tech",
+         [(1862.0, 808.0), (1910.0, 882.0), (2018.0, 878.0), (1972.0, 750.0)],
+         (1936.0, 822.0), -28.5, 48.0, 42.0, 40.0, 34.0, 10.5, 3.8,
+         [8, 6, 8, 5], ["office_tower", "mixed_use_highrise", "office_tower", "mixed_use_infill"],
+         ["u_south_bar", "double_c"], 2.0, 3.2, 6.0),
+        ("Z6_gavyam_parking_se", "Gav-Yam South Gateway Quarter", "gavyam_tech",
+         [(1818.0, 705.0), (1868.0, 806.0), (1975.0, 748.0), (1945.0, 642.0)],
+         (1898.0, 732.0), -28.5, 46.0, 40.0, 40.0, 32.0, 10.0, 3.8,
+         [9, 6, 8, 5], ["office_tower", "mixed_use_highrise", "mixed_use_infill", "office_tower"],
+         ["double_c", "pinwheel_2l"], 2.0, 3.2, 6.0),
+        ("Z7a_gavyam_west_idf", "Gav-Yam Southeast Courtyard Strip", "gavyam_tech",
+         [(1958.0, 628.0), (2142.0, 628.0), (2142.0, 918.0), (2010.0, 918.0), (1958.0, 825.0)],
+         (2052.0, 782.0), -28.5, 50.0, 42.0, 42.0, 34.0, 10.5, 3.8,
+         [6, 5, 6, 5], ["office_tower", "mixed_use_infill", "residential", "office_tower"],
+         ["double_c", "u_south_bar", "pinwheel_2l"], 2.2, 3.5, 6.0),
+        ("Z7b_east_desert_quarter", "Eastern Innovation Desert Courtyard Quarter", "gavyam_tech",
+         [(2082.0, 560.0), (2410.0, 545.0), (2410.0, 924.0), (2112.0, 924.0)],
+         (2255.0, 742.0), -28.5, 54.0, 46.0, 46.0, 38.0, 11.0, 3.8,
+         [5, 6, 5, 6, 5], ["mixed_use_infill", "residential", "office_tower", "dormitory", "kindergarten"],
+         ["double_c", "pinwheel_2l", "u_south_bar", "u_north_bar"], 2.2, 3.5, 6.0),
+        ("Z15_east_innovation_south", "Eastern Innovation South Courtyard Quarter", "district_surround",
+         [(1955.0, 305.0), (2410.0, 290.0), (2410.0, 652.0), (1955.0, 668.0)],
+         (2185.0, 480.0), -28.5, 54.0, 46.0, 46.0, 38.0, 11.0, 3.8,
+         [5, 6, 5, 6], ["office_tower", "mixed_use_infill", "residential", "kindergarten"],
+         ["double_c", "u_north_bar", "pinwheel_2l", "u_south_bar"], 2.2, 3.5, 6.0),
+        ("P4_gavyam_ne_village", "Gav-Yam NE Innovation Village", "gavyam_tech",
+         [(2016.0, 946.0), (2152.0, 952.0), (2148.0, 1114.0), (2045.0, 1196.0), (1998.0, 1148.0)],
+         (2075.0, 1055.0), -28.5, 44.0, 38.0, 38.0, 30.0, 10.0, 3.6,
+         [5, 6, 5, 5], ["mixed_use_infill", "residential", "kindergarten", "office_tower"],
+         ["double_c", "u_south_bar", "pinwheel_2l"], 2.2, 3.5, 6.0),
+        ("P5_gavyam_east_meadow", "Gav-Yam East Village Courtyards", "gavyam_tech",
+         [(2168.0, 916.0), (2408.0, 916.0), (2408.0, 1126.0), (2168.0, 1126.0)],
+         (2288.0, 1020.0), -28.5, 54.0, 46.0, 46.0, 38.0, 11.0, 3.8,
+         [5, 6, 5, 5], ["mixed_use_infill", "residential", "dormitory", "kindergarten"],
+         ["double_c", "u_north_bar", "pinwheel_2l", "u_south_bar"], 2.2, 3.5, 6.0),
+        ("Z8_rail_north_west", "Railside Linear Strip NW (Acoustic Buffer)", "north_innovation_open",
+         [(1252.0, 888.0), (1380.0, 824.0), (1402.0, 912.0), (1280.0, 976.0)],
+         (1325.0, 902.0), -28.5, 42.0, 26.0, 36.0, 22.0, 9.0, 3.5,
+         [5, 6, 5], ["bgu_academic"], ["u_north_open", "u_south_open"], 2.0, 3.0, 5.0),
+        ("Z9_rail_north_mid", "Railside Linear Strip Central (Acoustic Buffer)", "north_innovation_open",
+         [(1398.0, 818.0), (1532.0, 748.0), (1558.0, 845.0), (1425.0, 908.0)],
+         (1468.0, 838.0), -28.5, 40.0, 24.0, 34.0, 20.0, 8.5, 3.4,
+         [5, 6, 5], ["bgu_academic"], ["u_north_open", "u_south_open"], 2.0, 3.0, 5.0),
+        ("Z10_rail_north_east", "Railside Linear Strip East (Acoustic Buffer)", "gavyam_tech",
+         [(1572.0, 718.0), (1718.0, 642.0), (1745.0, 738.0), (1605.0, 812.0)],
+         (1662.0, 728.0), -28.5, 38.0, 24.0, 32.0, 20.0, 8.5, 3.4,
+         [6, 5, 6], ["office_tower"], ["u_north_open", "u_south_open"], 2.0, 3.0, 5.0),
+        ("Z11a_rail_south_west", "Mexico Railside Strip West (Acoustic Buffer)", "north_innovation_open",
+         [(1220.0, 782.0), (1348.0, 778.0), (1348.0, 858.0), (1220.0, 872.0)],
+         (1285.0, 822.0), -28.5, 40.0, 24.0, 34.0, 20.0, 8.5, 3.4,
+         [5, 5, 6], ["bgu_academic"], ["u_south_open", "u_north_open"], 2.0, 3.0, 5.0),
+        ("Z11b_rail_south_mid", "Mexico Railside Strip East (Acoustic Buffer)", "train_station",
+         [(1358.0, 738.0), (1462.0, 708.0), (1470.0, 775.0), (1368.0, 812.0)],
+         (1412.0, 766.0), -28.5, 38.0, 24.0, 32.0, 20.0, 8.5, 3.4,
+         [5, 6], ["bgu_academic"], ["u_south_open", "l_sw"], 2.0, 3.0, 5.0),
+        ("P3_station_south_forecourt", "Station West Mixed-Use Forecourt", "north_innovation_open",
+         [(1292.0, 648.0), (1422.0, 646.0), (1435.0, 718.0), (1315.0, 742.0)],
+         (1365.0, 690.0), -28.5, 46.0, 38.0, 40.0, 30.0, 10.0, 3.6,
+         [6, 5, 6], ["mixed_use_infill", "dormitory", "residential"],
+         ["double_c", "u_south_bar", "pinwheel_2l"], 2.0, 3.2, 5.5),
+        ("Z12_station_south_hub", "Beer-Sheva North Station TOD Courtyard Hub", "train_station",
+         [(1450.0, 560.0), (1565.0, 452.0), (1675.0, 512.0), (1672.0, 622.0), (1565.0, 680.0), (1488.0, 672.0), (1450.0, 612.0)],
+         (1562.0, 574.0), -28.5, 52.0, 44.0, 44.0, 36.0, 11.0, 3.8,
+         [9, 10, 8, 6], ["office_tower", "mixed_use_highrise", "mixed_use_highrise", "dormitory"],
+         ["double_c", "pinwheel_2l", "u_south_bar"], 2.0, 3.2, 5.5),
+    ]
+
+    def emit_courtyard_perimeter_walks(cx: float, cy: float, ang: float, bw: float, bd: float):
+        hw, hh = bw * 0.5 + 3.0, bd * 0.5 + 3.0
+        pts = to_world(cx, cy, ang, [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)])
+        for a_pt, b_pt in zip(pts, pts[1:] + [pts[0]]):
+            add_subdivided_link(a_pt, b_pt, 0.86, "footway", max_seg_m=55.0)
+        # Breezeway links through court center
+        for a_pt, b_pt in (
+            (to_world(cx, cy, ang, [(0.0, -hh)])[0], to_world(cx, cy, ang, [(0.0, hh)])[0]),
+            (to_world(cx, cy, ang, [(-hw, 0.0)])[0], to_world(cx, cy, ang, [(hw, 0.0)])[0]),
+        ):
+            add_subdivided_link(a_pt, b_pt, 0.88, "footway", max_seg_m=55.0)
+
+    for (zid, zlabel, zname, parcel_poly, origin, ang, su, sv, bw, bd, wt, gap, lvs, cats, pats, r_min, art_min, rail_min) in s3_parcels:
+        infill_interventions.append(
+            {
+                "id": f"int_infill_{zid}",
+                "kind": "mixed_use_infill",
+                "label": zlabel,
+                "geometry_type": "polygon",
+                "geometry": [[r1(x), r1(y)] for x, y in parcel_poly],
+                "zone": zname,
+            }
+        )
+        ox, oy = origin
         rad = math.radians(ang)
         ux, uy = math.cos(rad), math.sin(rad)
         vx, vy = -math.sin(rad), math.cos(rad)
-        bw, bh = cl["bsize"]
-        prog = cl["program_cycle"]
-        parcel_poly = cl["boundary"]
-        tier = cl.get("tier", "mid")
-        reserve_plaza = bool(cl.get("reserve_plaza", False))
-        p_idx = 0
+        lu = [(p[0] - ox) * ux + (p[1] - oy) * uy for p in parcel_poly]
+        lv = [(p[0] - ox) * vx + (p[1] - oy) * vy for p in parcel_poly]
+        nu_lo, nu_hi = int(math.floor(min(lu) / su)) - 1, int(math.ceil(max(lu) / su)) + 1
+        nv_lo, nv_hi = int(math.floor(min(lv) / sv)) - 1, int(math.ceil(max(lv) / sv)) + 1
 
-        infill_interventions.append(
-            {
-                "id": f"int_infill_{cl['id']}",
-                "kind": "mixed_use_infill",
-                "label": cl["label"],
-                "geometry_type": "polygon",
-                "geometry": [[r1(x), r1(y)] for x, y in parcel_poly],
-                "zone": cl["zone"],
-            }
-        )
+        cell_idx = 0
+        for iu in range(nu_lo, nu_hi + 1):
+            for iv in range(nv_lo, nv_hi + 1):
+                u, v = iu * su, iv * sv
+                cx, cy = ox + u * ux + v * vx, oy + u * uy + v * vy
+                pat = pats[(abs(iu) + abs(iv)) % len(pats)]
+                wings = make_courtyard_wings(cx, cy, ang, bw, bd, wt, gap, pat)
+                placed_here = 0
+                for wi, wp in enumerate(wings):
+                    cat = cats[(cell_idx + wi) % len(cats)]
+                    lv_val = lvs[(cell_idx + wi) % len(lvs)]
+                    if is_clear(
+                        wp, parcel_poly=parcel_poly, min_osm_m=2.5,
+                        min_rail_m=rail_min, min_road_m=r_min, min_arterial_m=art_min,
+                    ):
+                        emit_wing_and_pois(zid, cat, lv_val, wp, zlabel)
+                        placed_here += 1
+                    else:
+                        sub_cands = [
+                            to_world(cx, cy, ang, wing_l_sw(bw * 0.92, bd * 0.92, wt, gap)),
+                            to_world(cx, cy, ang, wing_l_ne(bw * 0.92, bd * 0.92, wt, gap)),
+                            to_world(cx, cy, ang, wing_l_nw(bw * 0.92, bd * 0.92, wt, gap)),
+                            to_world(cx, cy, ang, wing_l_se(bw * 0.92, bd * 0.92, wt, gap)),
+                            to_world(cx, cy, ang, wing_bar_top(bw * 0.88, bd, wt)),
+                            to_world(cx, cy, ang, wing_bar_bot(bw * 0.88, bd, wt)),
+                            to_world(cx, cy, ang, wing_bar_left(bw, bd * 0.88, wt)),
+                            to_world(cx, cy, ang, wing_bar_right(bw, bd * 0.88, wt)),
+                        ]
+                        for sc in sub_cands:
+                            if is_clear(
+                                sc, parcel_poly=parcel_poly, min_osm_m=2.5,
+                                min_rail_m=rail_min, min_road_m=r_min, min_arterial_m=art_min,
+                            ):
+                                emit_wing_and_pois(zid, cat, lv_val, sc, zlabel)
+                                placed_here += 1
+                                break
+                if placed_here > 0:
+                    emit_courtyard_perimeter_walks(cx, cy, ang, bw, bd)
+                cell_idx += 1
 
-        # Shaded plazas inside major parcels (primary + any extra Chyutin campus plazas)
-        pu, pv = cl["plaza_uv"]
-        reserved_plaza_uvs: list[tuple[float, float]] = []
-        if reserve_plaza:
-            plaza_specs = [(pu, pv, cl["plaza_name"], f"int_plaza_{cl['id']}")]
-            for e_idx, (epu, epv, epname) in enumerate(cl.get("extra_plazas", []), start=2):
-                plaza_specs.append((epu, epv, epname, f"int_plaza_{cl['id']}_{e_idx}"))
-            for spu, spv, spname, spid in plaza_specs:
-                plaza_x = r1(ox + spu * ux + spv * vx)
-                plaza_y = r1(oy + spu * uy + spv * vy)
-                plaza_poly = rect_footprint(plaza_x, plaza_y, 26.0, 18.0, ang)
-                if is_clear(plaza_poly, parcel_poly, min_osm_m=5.0, min_rail_m=15.0, min_major_bridge_m=18.0, min_path_bridge_m=6.0, min_road_m=4.0, min_infill_m=4.0):
-                    reserved_plaza_uvs.append((spu, spv))
-                    infill_interventions.append(
-                        {
-                            "id": spid,
-                            "kind": "shaded_plaza",
-                            "label": spname,
-                            "geometry_type": "polygon",
-                            "geometry": [[x, y] for x, y in plaza_poly],
-                            "zone": classify_zone(plaza_x, plaza_y),
-                        }
-                    )
-                    oh, ch, cap, sh, pt = poi_defaults["shaded_plaza"]
-                    infill_pois.append(
-                        {
-                            "id": f"poi_infill_{p_counter:03d}",
-                            "name": spname,
-                            "kind": "shaded_plaza",
-                            "x": plaza_x,
-                            "y": plaza_y,
-                            "node_id": -1,
-                            "zone": classify_zone(plaza_x, plaza_y),
-                            "open_hour": oh,
-                            "close_hour": ch,
-                            "capacity": cap,
-                            "shade": sh,
-                            "price_tier": pt,
-                            "is_infill": True,
-                        }
-                    )
-                    p_counter += 1
-
-        placed_cells: set[tuple[int, int]] = set()
-        placed_in_cluster = 0
-
-        for vi, v_off in enumerate(cl["v_offsets"]):
-            for ui, u_off in enumerate(cl["u_offsets"]):
-                if placed_in_cluster >= cl["max_blocks"]:
-                    break
-                if reserved_plaza_uvs and any(math.hypot(u_off - spu, v_off - spv) < 26.0 for spu, spv in reserved_plaza_uvs):
-                    continue
-                cx = ox + u_off * ux + v_off * vx
-                cy = oy + u_off * uy + v_off * vy
-                w_var = bw * (0.90 if (p_idx % 3 == 0) else 0.98 if (p_idx % 3 == 1) else 0.94)
-                h_var = bh * (0.92 if (p_idx % 2 == 0) else 0.98)
-                is_railside = bool(cl.get("railside_tod", False))
-                fp = rect_footprint(cx, cy, w_var, h_var, ang)
-                if not is_clear(
-                    fp,
-                    parcel_poly,
-                    min_rail_m=12.0 if is_railside else 16.0,
-                    use_mainline_only=is_railside,
-                    min_path_bridge_m=8.0 if is_railside else 9.0,
-                    min_road_m=5.0 if is_railside else 6.0,
+    # -------------------------------------------------------------------------
+    # 4. 9 Redeveloped Campus, Hospital & Railside Quarters (N1..N9)
+    # -------------------------------------------------------------------------
+    def populate_explicit_cells(
+        zid: str,
+        zlabel: str,
+        zname: str,
+        parcel_poly: list[tuple[float, float]] | None,
+        cells: list[tuple[float, float, float, float, float, float, float, str, list[str], list[int]]],
+        min_road_m: float = 2.0,
+        min_arterial_m: float = 3.5,
+        min_osm_m: float = 2.5,
+    ):
+        if parcel_poly is not None:
+            infill_interventions.append(
+                {
+                    "id": f"int_infill_{zid}",
+                    "kind": "mixed_use_infill",
+                    "label": zlabel,
+                    "geometry_type": "polygon",
+                    "geometry": [[r1(x), r1(y)] for x, y in parcel_poly],
+                    "zone": zname,
+                }
+            )
+        for cx, cy, ang, bw, bd, wt, gap, pat, cats, lvs in cells:
+            wings = make_courtyard_wings(cx, cy, ang, bw, bd, wt, gap, pat)
+            placed = 0
+            for wi, wp in enumerate(wings):
+                cat = cats[wi % len(cats)]
+                lv = lvs[wi % len(lvs)]
+                if is_clear(
+                    wp, parcel_poly=parcel_poly, min_osm_m=min_osm_m,
+                    min_road_m=min_road_m, min_arterial_m=min_arterial_m, min_rail_m=5.5,
                 ):
-                    continue
-                placed_polys.append((poly_bbox(fp), fp))
-                placed_cells.add((ui, vi))
-                b_cat, b_label, poi_kind = prog[p_idx % len(prog)]
-                p_idx += 1
-                placed_in_cluster += 1
+                    emit_wing_and_pois(zid, cat, lv, wp, zlabel)
+                    placed += 1
+                else:
+                    for cand_fn in [wing_l_sw, wing_l_ne, wing_l_nw, wing_l_se, wing_bar_top, wing_bar_bot, wing_bar_left, wing_bar_right]:
+                        if cand_fn in (wing_bar_top, wing_bar_bot, wing_bar_left, wing_bar_right):
+                            sc = to_world(cx, cy, ang, cand_fn(bw * 0.92, bd * 0.92, wt))
+                        else:
+                            sc = to_world(cx, cy, ang, cand_fn(bw * 0.92, bd * 0.92, wt, gap))
+                        if is_clear(
+                            sc, parcel_poly=parcel_poly, min_osm_m=min_osm_m,
+                            min_road_m=min_road_m, min_arterial_m=min_arterial_m, min_rail_m=5.5,
+                        ):
+                            emit_wing_and_pois(zid, cat, lv, sc, zlabel)
+                            placed += 1
+                            break
+            if placed > 0:
+                emit_courtyard_perimeter_walks(cx, cy, ang, bw, bd)
 
-                area, (bcx, bcy) = poly_area_centroid(fp)
-                zone = classify_zone(bcx, bcy)
-                hm, lvl, hsrc, is_hr, podium_h = derive_infill_height(b_cat, b_counter, tier=tier)
-                bid = f"b_infill_{b_counter:03d}"
-                infill_buildings.append(
-                    {
-                        "id": bid,
-                        "osm_id": None,
-                        "name": f"{b_label} #{b_counter}",
-                        "category": b_cat,
-                        "zone": zone,
-                        "footprint": [[x, y] for x, y in fp],
-                        "centroid": [r1(bcx), r1(bcy)],
-                        "area_m2": r1(area),
-                        "height_m": hm,
-                        "levels": lvl,
-                        "height_source": hsrc,
-                        "is_highrise": is_hr,
-                        "podium_height_m": podium_h,
-                        "node_id": -1,
-                        "is_infill": True,
-                    }
-                )
-                b_counter += 1
+    # N1 + N1_west
+    n1_ext_poly = [(466.0, 812.0), (516.0, 812.0), (693.0, 825.0), (692.0, 870.0), (707.0, 871.0), (706.0, 894.0), (844.0, 895.0), (844.0, 936.0), (466.0, 938.0)]
+    populate_explicit_cells("N1_bgu_north_parking", "BGU North & Rager Corner Courtyard Quarter", "bgu_campus", n1_ext_poly, [
+        (492.0, 910.0, 0.0, 44.0, 46.0, 10.5, 3.8, "double_c", ["mixed_use_infill", "residential"], [5, 6]),
+        (492.0, 858.0, 0.0, 44.0, 46.0, 10.5, 3.8, "pinwheel_2l", ["residential", "mixed_use_infill"], [5, 5]),
+        (492.0, 822.0, 0.0, 44.0, 18.0, 9.5, 3.5, "u_north_open", ["mixed_use_infill"], [5]),
+        (544.0, 908.0, 1.0, 46.0, 44.0, 10.5, 3.8, "double_c", ["mixed_use_infill", "dormitory"], [5, 6]),
+        (600.0, 909.0, 1.0, 46.0, 44.0, 10.5, 3.8, "pinwheel_2l", ["dormitory", "mixed_use_infill"], [6, 5]),
+        (658.0, 910.0, 1.0, 46.0, 44.0, 10.5, 3.8, "u_north_bar", ["mixed_use_infill", "residential"], [5, 5]),
+        (544.0, 856.0, 1.0, 46.0, 44.0, 10.5, 3.8, "u_south_bar", ["mixed_use_infill", "dormitory"], [5, 6]),
+        (600.0, 857.0, 1.0, 46.0, 44.0, 10.5, 3.8, "double_c", ["kindergarten", "mixed_use_infill"], [2, 5]),
+        (658.0, 858.0, 1.0, 46.0, 44.0, 10.5, 3.8, "pinwheel_2l", ["dormitory", "mixed_use_infill"], [5, 6]),
+        (736.0, 914.0, 1.0, 46.0, 30.0, 9.5, 3.6, "u_north_open", ["bgu_academic"], [5]),
+        (788.0, 914.5, 1.0, 46.0, 30.0, 9.5, 3.6, "u_north_open", ["bgu_academic"], [5]),
+        (827.0, 915.0, 1.0, 26.0, 30.0, 9.0, 3.5, "l_ne", ["bgu_academic"], [5]),
+    ], min_road_m=2.2, min_arterial_m=3.5)
 
-                fx = r1(bcx - (h_var * 0.5 + 4.0) * vx)
-                fy = r1(bcy - (h_var * 0.5 + 4.0) * vy)
+    # N2
+    n2_poly = [(466.0, 632.0), (526.0, 632.0), (526.0, 810.0), (466.0, 810.0)]
+    populate_explicit_cells("N2_bgu_west_rager", "BGU West / Rager Permeable Edge", "bgu_campus", n2_poly, [
+        (494.0, 660.0, 0.0, 46.0, 42.0, 10.5, 3.8, "double_c", ["mixed_use_infill", "residential"], [5, 5]),
+        (494.0, 720.0, 0.0, 46.0, 44.0, 10.5, 3.8, "u_south_bar", ["mixed_use_infill", "dormitory"], [5, 5]),
+        (494.0, 780.0, 0.0, 46.0, 42.0, 10.5, 3.8, "pinwheel_2l", ["mixed_use_infill", "residential"], [5, 4]),
+    ], min_road_m=1.8, min_arterial_m=3.5)
 
-                oh, ch, cap, sh, pt = poi_defaults[poi_kind]
-                infill_pois.append(
-                    {
-                        "id": f"poi_infill_{p_counter:03d}",
-                        "name": f"{b_label} #{b_counter - 1}",
-                        "kind": poi_kind,
-                        "x": fx,
-                        "y": fy,
-                        "node_id": -1,
-                        "zone": zone,
-                        "open_hour": oh,
-                        "close_hour": ch,
-                        "capacity": cap,
-                        "shade": sh,
-                        "price_tier": pt,
-                        "is_infill": True,
-                    }
-                )
-                p_counter += 1
+    # N3
+    n3_poly = clean_ring(osm.way_pts(135312393))
+    populate_explicit_cells("N3_bgu_east_parking", "BGU East / Sports Center Courtyard Quarter", "bgu_campus", n3_poly, [
+        (1214.5, 658.0, 0.0, 21.0, 38.0, 8.5, 3.4, "u_south_open", ["mixed_use_infill"], [5]),
+        (1214.5, 706.0, 0.0, 21.0, 38.0, 8.5, 3.4, "u_north_open", ["dormitory"], [5]),
+        (1214.5, 748.0, 0.0, 21.0, 24.0, 8.5, 3.2, "l_nw", ["bgu_academic"], [5]),
+        (1246.0, 631.5, 0.0, 32.0, 30.0, 9.0, 3.5, "double_c", ["office_tower", "mixed_use_infill"], [6, 5]),
+        (1235.0, 782.0, 35.0, 30.0, 22.0, 8.5, 3.2, "u_south_open", ["bgu_academic"], [5]),
+    ], min_road_m=1.8, min_osm_m=2.5)
 
-                # Mixed-use blocks & towers carry upper-floor live-work residences above retail/cafes!
-                if b_cat in ("mixed_use_infill", "mixed_use_highrise") and poi_kind in ("cafe", "restaurant", "shop", "supermarket"):
-                    oh_h, ch_h, cap_h, sh_h, pt_h = poi_defaults["housing"]
-                    infill_pois.append(
-                        {
-                            "id": f"poi_infill_{p_counter:03d}",
-                            "name": f"Upper Residences #{b_counter - 1}",
-                            "kind": "housing",
-                            "x": r1(bcx + (h_var * 0.5 + 4.0) * vx),
-                            "y": r1(bcy + (h_var * 0.5 + 4.0) * vy),
-                            "node_id": -1,
-                            "zone": zone,
-                            "open_hour": oh_h,
-                            "close_hour": ch_h,
-                            "capacity": cap_h if b_cat == "mixed_use_infill" else 280,
-                            "shade": sh_h,
-                            "price_tier": pt_h,
-                            "is_infill": True,
-                        }
-                    )
-                    p_counter += 1
-                # Office towers & Chyutin academic wings ALSO host active ground-floor podium cafes/bistros!
-                elif b_cat in ("office_tower", "bgu_academic"):
-                    g_kind = "cafe" if (b_counter % 2 == 0) else "restaurant"
-                    oh_g, ch_g, cap_g, sh_g, pt_g = poi_defaults[g_kind]
-                    infill_pois.append(
-                        {
-                            "id": f"poi_infill_{p_counter:03d}",
-                            "name": f"{'Campus Arcade' if b_cat == 'bgu_academic' else 'Tower Podium'} {g_kind.title()} #{b_counter - 1}",
-                            "kind": g_kind,
-                            "x": r1(bcx + (h_var * 0.5 + 4.0) * vx),
-                            "y": r1(bcy + (h_var * 0.5 + 4.0) * vy),
-                            "node_id": -1,
-                            "zone": zone,
-                            "open_hour": oh_g,
-                            "close_hour": ch_g,
-                            "capacity": cap_g,
-                            "shade": sh_g,
-                            "price_tier": pt_g,
-                            "is_infill": True,
-                        }
-                    )
-                    p_counter += 1
+    # N4
+    n4_poly = [(466.0, 356.0), (605.0, 356.0), (605.0, 476.0), (528.0, 476.0), (528.0, 594.0), (466.0, 594.0)]
+    populate_explicit_cells("N4_soroka_west_parking", "Soroka West Medical & Housing Quarter", "soroka_hospital", n4_poly, [
+        (498.0, 388.0, 0.0, 48.0, 46.0, 10.5, 3.8, "double_c", ["mixed_use_infill", "residential"], [5, 6]),
+        (566.0, 405.0, 0.0, 48.0, 40.0, 10.5, 3.8, "pinwheel_2l", ["office_tower", "bgu_academic"], [6, 5]),
+        (496.0, 444.0, 0.0, 46.0, 44.0, 10.5, 3.8, "u_north_bar", ["bgu_academic", "kindergarten"], [5, 2]),
+        (566.0, 448.0, 0.0, 48.0, 38.0, 10.5, 3.8, "u_south_bar", ["office_tower", "mixed_use_infill"], [6, 5]),
+        (494.0, 502.0, 0.0, 44.0, 44.0, 10.0, 3.6, "double_c", ["mixed_use_infill", "residential"], [5, 5]),
+        (494.0, 554.0, 0.0, 42.0, 42.0, 10.0, 3.6, "pinwheel_2l", ["mixed_use_infill", "residential"], [5, 4]),
+    ], min_road_m=2.0, min_arterial_m=3.5)
 
-        parcel_grids.append((cl, placed_cells, ox, oy, ux, uy, vx, vy))
+    # N5 + N5_east
+    n5_poly = [(472.0, 22.0), (658.0, 22.0), (658.0, 104.0), (546.0, 104.0), (546.0, 195.0), (484.0, 195.0)]
+    populate_explicit_cells("N5_soroka_sw_parking", "Soroka Southwest Courtyard Quarter", "soroka_hospital", n5_poly, [
+        (518.0, 58.0, 2.0, 48.0, 52.0, 11.0, 3.8, "double_c", ["mixed_use_infill", "residential"], [5, 6]),
+        (574.0, 60.0, 2.0, 48.0, 52.0, 11.0, 3.8, "pinwheel_2l", ["residential", "kindergarten"], [6, 2]),
+        (628.0, 62.0, 2.0, 44.0, 52.0, 10.5, 3.8, "u_south_bar", ["mixed_use_infill", "residential"], [5, 5]),
+        (516.0, 146.0, -5.0, 44.0, 58.0, 10.5, 3.8, "double_c", ["mixed_use_infill", "residential"], [5, 5]),
+    ], min_road_m=2.0, min_arterial_m=3.5)
 
-    # Pass 2: Build true street-aligned orthogonal alley/promenade grids strictly BETWEEN ALL placed blocks
-    # (runs AFTER all parcels have placed buildings so cross-parcel alleys NEVER clip a neighboring parcel's building!)
-    all_bpolys = existing_polys + placed_polys
-    for cl, placed_cells, ox, oy, ux, uy, vx, vy in parcel_grids:
-        u_offs = cl["u_offsets"]
-        v_offs = cl["v_offsets"]
-        du = (u_offs[1] - u_offs[0]) if len(u_offs) > 1 else 36.0
-        dv = (v_offs[1] - v_offs[0]) if len(v_offs) > 1 else 32.0
-        u_lines = [u_offs[0] - du * 0.5] + [(u_offs[i] + u_offs[i + 1]) * 0.5 for i in range(len(u_offs) - 1)] + [u_offs[-1] + du * 0.5]
-        v_lines = [v_offs[0] - dv * 0.5] + [(v_offs[j] + v_offs[j + 1]) * 0.5 for j in range(len(v_offs) - 1)] + [v_offs[-1] + dv * 0.5]
+    n5e_poly = [(544.0, 102.0), (828.0, 102.0), (828.0, 158.0), (544.0, 158.0)]
+    populate_explicit_cells("N5_east_soroka_south", "Soroka South Wingate Strip", "soroka_hospital", n5e_poly, [
+        (575.0, 130.0, 0.0, 48.0, 46.0, 10.5, 3.8, "double_c", ["mixed_use_infill", "residential"], [5, 4]),
+        (630.0, 130.0, 0.0, 48.0, 46.0, 10.5, 3.8, "pinwheel_2l", ["kindergarten", "mixed_use_infill"], [2, 5]),
+        (685.0, 130.0, 0.0, 48.0, 46.0, 10.5, 3.8, "u_south_bar", ["office_tower", "mixed_use_infill"], [5, 5]),
+        (740.0, 130.0, 0.0, 48.0, 46.0, 10.5, 3.8, "double_c", ["residential", "office_tower"], [5, 6]),
+        (795.0, 130.0, 0.0, 48.0, 46.0, 10.5, 3.8, "u_north_bar", ["mixed_use_infill", "office_tower"], [5, 5]),
+    ], min_road_m=2.0, min_arterial_m=3.5, min_osm_m=2.2)
 
-        active_grid: set[tuple[int, int]] = set()
-        for ui, vi in placed_cells:
-            active_grid.update([(ui, vi), (ui + 1, vi), (ui, vi + 1), (ui + 1, vi + 1)])
+    # N6_expanded + N6_north
+    n6_north_strip = [(916.0, 444.0), (1158.0, 444.0), (1158.0, 488.0), (916.0, 488.0)]
+    populate_explicit_cells("N6_soroka_se_curved_parking", "Soroka East & SE Courtyard Precinct", "soroka_hospital", n6_north_strip, [
+        (945.0, 466.0, 0.0, 48.0, 34.0, 9.5, 3.6, "double_c", ["bgu_academic", "mixed_use_infill"], [5, 5]),
+        (1000.0, 466.0, 0.0, 48.0, 34.0, 9.5, 3.6, "u_north_bar", ["bgu_academic", "office_tower"], [5, 6]),
+        (1055.0, 466.0, 0.0, 48.0, 34.0, 9.5, 3.6, "pinwheel_2l", ["mixed_use_infill", "bgu_academic"], [5, 5]),
+        (1118.0, 466.0, 0.0, 56.0, 34.0, 9.5, 3.6, "double_c", ["office_tower", "mixed_use_infill"], [6, 5]),
+    ], min_road_m=2.0, min_osm_m=2.5)
 
-        def uv_pt(iu: int, iv: int) -> tuple[float, float]:
-            u_val = u_lines[iu]
-            v_val = v_lines[iv]
-            return (r1(ox + u_val * ux + v_val * vx), r1(oy + u_val * uy + v_val * vy))
+    n6_main_poly = [(916.0, 200.0), (1138.0, 200.0), (1156.0, 444.0), (916.0, 444.0)]
+    populate_explicit_cells("N6_soroka_se_curved_parking", "Soroka East & SE Courtyard Precinct", "soroka_hospital", n6_main_poly, [
+        (946.0, 412.0, 0.0, 48.0, 48.0, 10.5, 3.8, "double_c", ["office_tower", "mixed_use_infill"], [6, 5]),
+        (946.0, 355.0, 0.0, 48.0, 48.0, 10.5, 3.8, "pinwheel_2l", ["residential", "office_tower"], [5, 6]),
+        (948.0, 298.0, 0.0, 48.0, 48.0, 10.5, 3.8, "u_south_bar", ["mixed_use_infill", "residential"], [5, 5]),
+        (962.0, 240.0, 57.3, 48.0, 42.0, 10.0, 3.6, "double_c", ["mixed_use_infill", "residential"], [5, 5]),
+        (1005.0, 268.0, 57.3, 44.0, 36.0, 9.5, 3.5, "u_north_bar", ["office_tower", "mixed_use_infill"], [5, 5]),
+        (1014.0, 368.0, 43.0, 52.0, 44.0, 10.5, 3.8, "double_c", ["bgu_academic", "office_tower"], [5, 6]),
+        (1072.0, 342.0, 2.0, 48.0, 54.0, 10.5, 3.8, "pinwheel_2l", ["office_tower", "residential"], [6, 5]),
+        (1074.0, 414.0, 0.0, 54.0, 42.0, 10.0, 3.6, "u_north_bar", ["mixed_use_infill", "bgu_academic"], [5, 5]),
+        (1130.0, 414.0, -5.0, 40.0, 44.0, 10.0, 3.6, "double_c", ["mixed_use_infill", "office_tower"], [5, 6]),
+    ], min_road_m=2.0, min_osm_m=2.5)
 
-        for iu, iv in sorted(active_grid):
-            pa = uv_pt(iu, iv)
-            if not (15.0 <= pa[0] <= osm.width_m - 15.0 and 15.0 <= pa[1] <= osm.height_m - 15.0):
+    n6n_poly = [(1072.0, 496.0), (1166.0, 496.0), (1166.0, 580.0), (1072.0, 580.0)]
+    populate_explicit_cells("N6_north_arlosoroff_lot", "Soroka NE Arlosoroff Bridge Quarter", "soroka_hospital", n6n_poly, [
+        (1100.0, 524.0, -4.0, 44.0, 42.0, 10.0, 3.6, "double_c", ["bgu_academic", "residential"], [5, 5]),
+        (1144.0, 524.0, -4.0, 34.0, 42.0, 9.5, 3.5, "u_south_bar", ["mixed_use_infill", "bgu_academic"], [5, 5]),
+        (1122.0, 560.0, -4.0, 54.0, 24.0, 9.0, 3.4, "u_north_open", ["mixed_use_infill"], [5]),
+    ], min_road_m=2.0, min_osm_m=2.5)
+
+    # N7
+    n7_poly = clean_ring(osm.way_pts(904700791))
+    n7_ang = -28.6
+    n7_rad = math.radians(n7_ang)
+    n7_ux, n7_uy = math.cos(n7_rad), math.sin(n7_rad)
+    n7_cx0, n7_cy0 = 1776.0, 442.0
+    populate_explicit_cells("N7_south_of_rail_strip", "South-of-Railway Tech & Railside Strip", "district_surround", n7_poly, [
+        (n7_cx0 - 62.0 * n7_ux, n7_cy0 - 62.0 * n7_uy, n7_ang, 54.0, 38.0, 10.0, 3.8, "double_c", ["office_tower", "office_tower"], [6, 6]),
+        (n7_cx0,                n7_cy0,                n7_ang, 54.0, 38.0, 10.0, 3.8, "pinwheel_2l", ["office_tower", "office_tower"], [6, 5]),
+        (n7_cx0 + 62.0 * n7_ux, n7_cy0 + 62.0 * n7_uy, n7_ang, 54.0, 38.0, 10.0, 3.8, "u_south_bar", ["office_tower", "office_tower"], [5, 6]),
+    ], min_road_m=2.2)
+
+    # N8
+    n8_poly = clean_ring(osm.way_pts(995544555))
+    populate_explicit_cells("N8_north_campus_ne", "North Campus NE Academic Labs Quarter", "north_innovation_open", n8_poly, [
+        (1361.0, 1252.0, -21.0, 48.0, 44.0, 10.0, 3.6, "double_c", ["bgu_academic"], [5]),
+        (1382.0, 1303.0, -21.0, 48.0, 44.0, 10.0, 3.6, "pinwheel_2l", ["bgu_academic"], [5]),
+    ], min_road_m=2.0, min_arterial_m=3.2, min_osm_m=2.5)
+
+    # N9: Hanani North Strip
+    hanani_pts = [(449.5, 947.0), (592.2, 947.0), (794.7, 941.0), (826.6, 941.4), (1023.6, 941.4), (1090.0, 920.3), (1111.0, 903.4)]
+    def interp_poly_y(pts: list[tuple[float, float]], x: float) -> float:
+        if x <= pts[0][0]: return pts[0][1]
+        if x >= pts[-1][0]: return pts[-1][1]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            if x0 <= x <= x1 and abs(x1 - x0) > 1e-6:
+                return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
+        return pts[-1][1]
+
+    n9_gate_xs = [882.0, 932.0, 984.0, 1034.0, 1078.0]
+    n9_xs_ok = [x for x in range(846, 1108, 2) if not any(abs(x - gx) <= 5.5 for gx in n9_gate_xs)]
+    n9_runs = []
+    for x in n9_xs_ok:
+        if not n9_runs or x > n9_runs[-1][1] + 2:
+            n9_runs.append([x, x + 2])
+        else:
+            n9_runs[-1][1] = x + 2
+    for ri, (rx0, rx1) in enumerate(n9_runs):
+        sw = rx1 - rx0
+        if sw < 12.0:
+            continue
+        xm = (rx0 + rx1) * 0.5
+        y_top = interp_poly_y(hanani_pts, xm)
+        y0_h, y1_h = interp_poly_y(hanani_pts, rx0), interp_poly_y(hanani_pts, rx1)
+        ang_h = math.degrees(math.atan2(y1_h - y0_h, rx1 - rx0))
+        for depth in (15.0, 12.5, 10.0):
+            cy_h = y_top - depth * 0.5 - 3.2
+            lpoly = [(-sw*0.5, -depth*0.5), (sw*0.5, -depth*0.5), (sw*0.5, depth*0.5), (-sw*0.5, depth*0.5)]
+            wpoly = to_world(xm, cy_h, ang_h, lpoly)
+            if is_clear(wpoly, min_osm_m=2.0, min_road_m=2.0, min_rail_m=5.5, min_infill_m=2.5):
+                cat = "bgu_academic" if xm >= 985.0 else ("mixed_use_infill" if ri % 2 == 0 else "dormitory")
+                lv = 5 if ri % 2 == 0 else 4
+                emit_wing_and_pois("N9_hanani_north_strip", cat, lv, wpoly, "Hanani St Permeable Edge")
+                break
+
+    # -------------------------------------------------------------------------
+    # 5. Ben-Gurion Blvd Double-Sided Permeable Edge Housing (10 Crossing Gateways)
+    # -------------------------------------------------------------------------
+    BG_CROSSING_XS = [510.0, 635.0, 700.0, 732.0, 788.0, 843.0, 942.0, 1025.0, 1095.0, 1145.0]
+    BG_PROM_SOUTH_PTS = [(462.4, 602.0), (528.5, 601.5), (696.4, 595.5), (872.9, 589.5), (992.6, 585.5), (1154.6, 581.5), (1187.0, 581.0)]
+    BG_PROM_NORTH_PTS = [(462.5, 627.5), (697.0, 623.0), (724.5, 622.0), (993.0, 612.5), (1147.1, 609.0), (1187.3, 608.5)]
+    GATE_HALF_W = 6.5
+
+    for side in ("north", "south"):
+        zid = "BG_North_edge" if side == "north" else "BG_South_edge"
+        zlabel = "Ben-Gurion North Permeable Arcade" if side == "north" else "Ben-Gurion South Hospital Arcade"
+        pts_ref = BG_PROM_NORTH_PTS if side == "north" else BG_PROM_SOUTH_PTS
+        xs_ok = [x for x in range(476, 1176, 2) if not any(abs(x - cx) <= GATE_HALF_W for cx in BG_CROSSING_XS)]
+        runs = []
+        for x in xs_ok:
+            if not runs or x > runs[-1][1] + 2:
+                runs.append([x, x + 2])
+            else:
+                runs[-1][1] = x + 2
+        for idx_r, (x0, x1) in enumerate(runs):
+            if x1 - x0 < 12.0:
                 continue
-            for niu, niv in ((iu + 1, iv), (iu, iv + 1)):
-                if (niu, niv) not in active_grid:
-                    continue
-                pb = uv_pt(niu, niv)
-                if not (15.0 <= pb[0] <= osm.width_m - 15.0 and 15.0 <= pb[1] <= osm.height_m - 15.0):
-                    continue
-                r_check = mainline_rail_segs if cl.get("railside_tod") else all_rail_segs
-                if any(seg_intersects(pa, pb, r0, r1p) for r0, r1p in r_check):
-                    continue
-                if seg_hits_any_poly(pa, pb, all_bpolys):
-                    continue
-                is_v_prom = niv == iv and iv in (len(v_lines) // 2, len(v_lines) // 2 - 1)
-                is_u_prom = bool(cl.get("central_cross_promenade")) and niu == iu and iu in (len(u_lines) // 2, len(u_lines) // 2 - 1)
-                kind = "promenade" if (is_v_prom or is_u_prom) else "footway"
-                infill_walk_links.append((pa, pb, 0.86 if kind == "promenade" else 0.79, kind))
+            sub_spans = []
+            cur = x0
+            while cur < x1 - 10.0:
+                nxt = min(x1, cur + 42.0)
+                if x1 - nxt < 14.0:
+                    nxt = x1
+                sub_spans.append((cur, nxt))
+                cur = nxt + 4.0
+            for si, (sx0, sx1) in enumerate(sub_spans):
+                xm = (sx0 + sx1) * 0.5
+                py0, py1, pym = interp_poly_y(pts_ref, sx0), interp_poly_y(pts_ref, sx1), interp_poly_y(pts_ref, xm)
+                slope_ang = math.degrees(math.atan2(py1 - py0, sx1 - sx0))
+                sw = sx1 - sx0
+                if side == "north":
+                    cands = [(pym + 10.5, 13.0, "c_bar"), (pym + 9.0, 11.0, "bar"), (pym + 7.5, 9.5, "bar")]
+                else:
+                    cands = [(pym - 10.5, 13.0, "c_bar"), (pym - 9.0, 11.0, "bar"), (pym - 7.5, 9.5, "bar")]
+                placed_seg = False
+                for cy_test, depth, kind in cands:
+                    if kind == "c_bar" and sw >= 26.0:
+                        local_poly = wing_u_south(sw, depth + 5.0, 8.0, 0.0) if side == "north" else wing_u_north(sw, depth + 5.0, 8.0, 0.0)
+                        wpoly = to_world(xm, cy_test + (2.0 if side == "north" else -2.0), slope_ang, local_poly)
+                    else:
+                        local_poly = [(-sw*0.5, -depth*0.5), (sw*0.5, -depth*0.5), (sw*0.5, depth*0.5), (-sw*0.5, depth*0.5)]
+                        wpoly = to_world(xm, cy_test, slope_ang, local_poly)
+                    if is_clear(wpoly, min_osm_m=2.0, min_road_m=1.0, min_arterial_m=1.0, check_roads=False, check_promenade=True, min_infill_m=2.5):
+                        cat = "mixed_use_infill" if (idx_r + si) % 3 != 1 else "residential"
+                        if (idx_r + si) % 7 == 5:
+                            cat, lv = "kindergarten", 2
+                        else:
+                            lv = 5 if (idx_r + si) % 2 == 0 else (4 if side == "south" else 6)
+                        emit_wing_and_pois(zid, cat, lv, wpoly, zlabel)
+                        placed_seg = True
+                        break
+                if not placed_seg and sw >= 20.0:
+                    for h_x0, h_x1 in [(sx0, xm - 2.0), (xm + 2.0, sx1)]:
+                        hw = h_x1 - h_x0
+                        if hw < 10.0:
+                            continue
+                        hxm = (h_x0 + h_x1) * 0.5
+                        hpym = interp_poly_y(pts_ref, hxm)
+                        for dy_off in ([7.8, 6.8] if side == "north" else [-7.8, -6.8]):
+                            lpoly = [(-hw*0.5, -4.8), (hw*0.5, -4.8), (hw*0.5, 4.8), (-hw*0.5, 4.8)]
+                            wpoly = to_world(hxm, hpym + dy_off, slope_ang, lpoly)
+                            if is_clear(wpoly, min_osm_m=2.0, check_roads=False, check_promenade=True, min_infill_m=2.5):
+                                emit_wing_and_pois(zid, "mixed_use_infill", 5, wpoly, zlabel)
+                                break
+
+    # -------------------------------------------------------------------------
+    # 6. Filter raw_walk_links against ALL buildings & rail tracks
+    # -------------------------------------------------------------------------
+    all_bpolys = existing_polys + placed_polys
+    infill_walk_links: list[tuple[tuple[float, float], tuple[float, float], float, str]] = []
+    for pa, pb, sh, kind in raw_walk_links:
+        if not (12.0 <= pa[0] <= osm.width_m - 12.0 and 12.0 <= pa[1] <= osm.height_m - 12.0):
+            continue
+        if not (12.0 <= pb[0] <= osm.width_m - 12.0 and 12.0 <= pb[1] <= osm.height_m - 12.0):
+            continue
+        if dist2d(pa, pb) > 65.0:
+            continue
+        if any(seg_intersects(pa, pb, r0, r1p) for r0, r1p in all_rail_segs):
+            continue
+        if seg_hits_any_poly(pa, pb, all_bpolys):
+            continue
+        infill_walk_links.append((pa, pb, sh, kind))
 
     return infill_buildings, infill_pois, infill_interventions, infill_walk_links
 
@@ -1976,6 +2126,8 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
     major_bridge_segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
     path_bridge_segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
     road_clearance_segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    arterial_road_segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    minor_road_segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
     for wid, way in osm.ways.items():
         t = way.get("tags") or {}
         pts = osm.way_pts(wid)
@@ -1991,9 +2143,14 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
             for a, b in zip(pts, pts[1:]):
                 path_bridge_segs.append((a, b))
         hw = t.get("highway")
-        if hw in ("primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link") or wid in OSM_WAYS_S3_PROMENADE_UPGRADE:
+        if hw in ("primary", "secondary", "primary_link", "secondary_link"):
             for a, b in zip(pts, pts[1:]):
                 road_clearance_segs.append((a, b))
+                arterial_road_segs.append((a, b))
+        elif hw in ("tertiary", "tertiary_link") or wid in OSM_WAYS_S3_PROMENADE_UPGRADE or wid in OSM_WAYS_HANANI:
+            for a, b in zip(pts, pts[1:]):
+                road_clearance_segs.append((a, b))
+                minor_road_segs.append((a, b))
 
     excluded_polys: list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]] = []
     for wid in OSM_WAYS_PROTECTED_PARKS | OSM_WAYS_EXCLUDED_SCHOOLS | OSM_WAYS_MILITARY_EXCLUDED:
@@ -2238,15 +2395,28 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
         for b in osm_buildings
     ]
 
-    def seg_hits_bpolys(a: tuple[float, float], b: tuple[float, float], bpolys) -> bool:
-        sbb = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+    def seg_hits_bpolys(
+        a: tuple[float, float], b: tuple[float, float], bpolys, pad_m: float = 0.0
+    ) -> bool:
+        sbb = (min(a[0], b[0]) - pad_m, min(a[1], b[1]) - pad_m, max(a[0], b[0]) + pad_m, max(a[1], b[1]) + pad_m)
+        ra, rb = (r1(a[0]), r1(a[1])), (r1(b[0]), r1(b[1]))
         for pbb, poly in bpolys:
             if sbb[2] < pbb[0] or pbb[2] < sbb[0] or sbb[3] < pbb[1] or pbb[3] < sbb[1]:
                 continue
             n = len(poly)
-            for k in range(n):
-                if seg_intersects(a, b, poly[k], poly[(k + 1) % n]):
+            if pad_m > 0.0:
+                if point_in_poly(a[0], a[1], poly) or point_in_poly(b[0], b[1], poly):
                     return True
+                if point_in_poly(ra[0], ra[1], poly) or point_in_poly(rb[0], rb[1], poly):
+                    return True
+                for k in range(n):
+                    p0, p1 = poly[k], poly[(k + 1) % n]
+                    if seg_to_seg_dist(a, b, p0, p1) < pad_m or seg_intersects(ra, rb, p0, p1):
+                        return True
+            else:
+                for k in range(n):
+                    if seg_intersects(a, b, poly[k], poly[(k + 1) % n]):
+                        return True
         return False
 
     def nearest_clear_node(
@@ -2256,6 +2426,7 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
         bpolys,
         predicate=None,
         allow_fallback: bool = False,
+        pad_m: float = 0.0,
     ) -> Any | None:
         best_clear = None
         best_clear_d = max_dist
@@ -2272,7 +2443,7 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
             if d < best_any_d:
                 best_any_d = d
                 best_any = k
-            if d < best_clear_d and not seg_hits_bpolys(origin_pt, c, bpolys):
+            if d < best_clear_d and not seg_hits_bpolys(origin_pt, c, bpolys, pad_m=pad_m):
                 best_clear_d = d
                 best_clear = k
         if best_clear is not None:
@@ -2671,6 +2842,11 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
         new_bridge_segs = [(pt_sw, pt_ne) for _, _, pt_sw, pt_ne in new_rail_bridges]
 
         mainline_rail_segs = list(zip(rail_poly, rail_poly[1:]))
+        prom_walk_segs = [
+            (e["points"][0], e["points"][-1])
+            for e in raw_edges
+            if e["is_new_in_scenario"]
+        ]
         infill_buildings, infill_pois, infill_interventions, infill_walk_links = generate_s3_infill(
             osm=osm,
             osm_buildings=osm_buildings,
@@ -2682,18 +2858,59 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
             road_clearance_segs=road_clearance_segs,
             excluded_polys=excluded_polys,
             classify_zone=classify_zone,
+            arterial_road_segs=arterial_road_segs,
+            minor_road_segs=minor_road_segs,
+            prom_walk_segs=prom_walk_segs,
         )
         interventions.extend(infill_interventions)
 
-        all_s3_bpolys = osm_bpolys + [
+        infill_bpolys = [
             (poly_bbox([(p[0], p[1]) for p in b["footprint"]]), [(p[0], p[1]) for p in b["footprint"]])
             for b in infill_buildings
         ]
+        all_s3_bpolys = osm_bpolys + infill_bpolys
+
+        def _seg_cuts_bpoly_interior(p1: tuple[float, float], p2: tuple[float, float], poly: list[tuple[float, float]]) -> bool:
+            for frac in (0.2, 0.35, 0.5, 0.65, 0.8):
+                pt = (p1[0] + (p2[0] - p1[0]) * frac, p1[1] + (p2[1] - p1[1]) * frac)
+                if point_in_poly(pt[0], pt[1], poly):
+                    return True
+            t1 = (p1[0] + (p2[0] - p1[0]) * 0.05, p1[1] + (p2[1] - p1[1]) * 0.05)
+            t2 = (p1[0] + (p2[0] - p1[0]) * 0.95, p1[1] + (p2[1] - p1[1]) * 0.95)
+            crossings = 0
+            n = len(poly)
+            for k in range(n):
+                if seg_intersects(t1, t2, poly[k], poly[(k + 1) % n]):
+                    crossings += 1
+                    if crossings >= 2:
+                        return True
+            return False
+
+        # Drop raw OSM non-bridge service/footway/path/unclassified segments cutting through newly placed infill wings
+        pruned_raw_edges: list[dict[str, Any]] = []
+        for re_item in raw_edges:
+            if (
+                not re_item["is_new_in_scenario"]
+                and not re_item["is_bridge"]
+                and re_item["highway"] in ("service", "footway", "path", "unclassified", "cycleway", "track")
+            ):
+                pa, pb = re_item["points"][0], re_item["points"][-1]
+                sbb = (min(pa[0], pb[0]), min(pa[1], pb[1]), max(pa[0], pb[0]), max(pa[1], pb[1]))
+                hits_infill = False
+                for pbb, ppoly in infill_bpolys:
+                    if not (sbb[2] < pbb[0] or pbb[2] < sbb[0] or sbb[3] < pbb[1] or pbb[3] < sbb[1]):
+                        if _seg_cuts_bpoly_interior(pa, pb, ppoly):
+                            hits_infill = True
+                            break
+                if hits_infill:
+                    continue
+            pruned_raw_edges.append(re_item)
+        raw_edges = pruned_raw_edges
 
         # Add street-aligned infill grid edges (strict building-free guard across all parcels!)
         pt_to_key: dict[tuple[float, float], Any] = {}
         for pa, pb, sh, kind in infill_walk_links:
-            if seg_hits_bpolys(pa, pb, all_s3_bpolys):
+            if dist2d(pa, pb) > 65.0 or seg_hits_bpolys(pa, pb, all_s3_bpolys, pad_m=0.45):
                 continue
             if pa not in pt_to_key:
                 pt_to_key[pa] = add_syn_node(pa)
@@ -2727,18 +2944,19 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
             # Exact signed offset north (+, NE of rail) vs south (-, SW of rail) along real OSM rail_poly!
             return pt[1] - interp_rail_y(pt[0])
 
-        # Stitch infill perimeter nodes cleanly into adjacent real OSM streets (strictly <= 72m, building-free!)
+        # Stitch infill perimeter nodes cleanly into adjacent real OSM streets (strictly <= 65m, building-free!)
         for pt, k_inf in list(pt_to_key.items()):
             s_inf = side_of_rail(pt)
             k_osm = nearest_clear_node(
                 pt,
                 pt,
-                72.0,
+                65.0,
                 all_s3_bpolys,
                 predicate=lambda k, c, si=s_inf: k[0] == "osm" and (side_of_rail(c) * si > 0),
+                pad_m=0.45,
             )
-            if k_osm is not None and dist2d(pt, node_coords[k_osm]) <= 72.0:
-                if not seg_crosses_polyline(pt, node_coords[k_osm], rail_poly)[0] and not seg_hits_bpolys(pt, node_coords[k_osm], all_s3_bpolys):
+            if k_osm is not None and dist2d(pt, node_coords[k_osm]) <= 65.0:
+                if not seg_crosses_polyline(pt, node_coords[k_osm], rail_poly)[0] and not seg_hits_bpolys(pt, node_coords[k_osm], all_s3_bpolys, pad_m=0.45):
                     add_syn_edge(
                         k_inf,
                         k_osm,
@@ -2762,7 +2980,7 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
                     continue
                 d = dist2d(pa, pb)
                 if 12.0 < d < best_d and side_of_rail(pb) * sa > 0:
-                    if not seg_crosses_polyline(pa, pb, rail_poly)[0] and not seg_hits_bpolys(pa, pb, all_s3_bpolys):
+                    if not seg_crosses_polyline(pa, pb, rail_poly)[0] and not seg_hits_bpolys(pa, pb, all_s3_bpolys, pad_m=0.45):
                         best_d = d
                         best_kb = kb
             if best_kb is not None:
@@ -2802,6 +3020,7 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
                 65.0,
                 all_s3_bpolys,
                 predicate=lambda k, c, ka=k_a, kb=k_b: k not in (ka, kb) and side_of_rail(c) < 0,
+                pad_m=0.45,
             )
             k_ne_net = nearest_clear_node(
                 pt_ne,
@@ -2809,6 +3028,7 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
                 68.0,
                 all_s3_bpolys,
                 predicate=lambda k, c, ka=k_a, kb=k_b: k not in (ka, kb) and side_of_rail(c) > 0,
+                pad_m=0.45,
             )
             if k_sw_net is not None and not seg_crosses_polyline(pt_sw, node_coords[k_sw_net], rail_poly)[0]:
                 add_syn_edge(k_a, k_sw_net, highway="footway", kind="connector", shade=0.84, width_m=5.5, is_promenade=True, is_new_in_scenario=True)
@@ -2821,6 +3041,7 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
                 68.0,
                 all_s3_bpolys,
                 predicate=lambda k, c, ka=k_a, kb=k_b, kn=k_ne_net: k not in (ka, kb, kn) and k[0] == "syn" and side_of_rail(c) > 0,
+                pad_m=0.45,
             )
             if k_ne_inf is not None and not seg_crosses_polyline(pt_ne, node_coords[k_ne_inf], rail_poly)[0]:
                 add_syn_edge(k_b, k_ne_inf, highway="footway", kind="connector", shade=0.84, width_m=5.5, is_promenade=True, is_new_in_scenario=True)
@@ -2847,10 +3068,10 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
             ((2145.0, 950.0), (2195.0, 950.0)), # P4 Gav-Yam NE <-> Carmel Rbt / P5 East Quarter
         ]
         for pa, pb in borderless_pairs:
-            ka = nearest_clear_node(pa, pa, 45.0, all_s3_bpolys)
-            kb = nearest_clear_node(pb, pb, 45.0, all_s3_bpolys)
+            ka = nearest_clear_node(pa, pa, 45.0, all_s3_bpolys, pad_m=0.45)
+            kb = nearest_clear_node(pb, pb, 45.0, all_s3_bpolys, pad_m=0.45)
             if ka and kb and ka != kb and dist2d(node_coords[ka], node_coords[kb]) <= 68.0:
-                if not seg_crosses_polyline(node_coords[ka], node_coords[kb], rail_poly)[0] and not seg_hits_bpolys(node_coords[ka], node_coords[kb], all_s3_bpolys):
+                if not seg_crosses_polyline(node_coords[ka], node_coords[kb], rail_poly)[0] and not seg_hits_bpolys(node_coords[ka], node_coords[kb], all_s3_bpolys, pad_m=0.45):
                     add_syn_edge(
                         ka,
                         kb,
@@ -2861,6 +3082,23 @@ def build_scenario_world(osm: OsmData, scenario_id: str) -> dict[str, Any]:
                         is_promenade=True,
                         is_new_in_scenario=True,
                     )
+
+        # Drop any non-corridor synthetic connector whose r1()-rounded endpoints clip a building
+        raw_edges = [
+            e
+            for e in raw_edges
+            if not (
+                e["is_new_in_scenario"]
+                and not e["is_bridge"]
+                and not e["corridor_tag"]
+                and seg_hits_bpolys(
+                    (r1(e["points"][0][0]), r1(e["points"][0][1])),
+                    (r1(e["points"][-1][0]), r1(e["points"][-1][1])),
+                    all_s3_bpolys,
+                    pad_m=0.1,
+                )
+            )
+        ]
 
     # ------------------------------------------------------------------
     # Step 2: Deduplicate parallel raw edges & Simplify Degree-2 Chains

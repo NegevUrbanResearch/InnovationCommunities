@@ -327,6 +327,14 @@ function renderScenarioButtons() {
   });
 }
 
+const DARK_LANDUSE_LEGEND = [
+  { label: 'Mixed-Use Housing', color: '#c88b65' },
+  { label: 'Housing & Dormitories', color: '#bfa56e' },
+  { label: 'Academic & Research Labs', color: '#6e9b8f' },
+  { label: 'Offices & Tech R&D', color: '#6684a3' },
+  { label: 'Civic & Childcare', color: '#a67587' },
+];
+
 function renderAgentLegend() {
   const heat = state.mapMode === 'heatmap';
   $('legend-title').textContent = heat ? 'Heatmap legend' : 'Legend';
@@ -340,12 +348,38 @@ function renderAgentLegend() {
   $('heat-legend').hidden = !heat;
   $('legend-entries').hidden = heat;
   $('legend-scale').hidden = heat;
-  $('building-key').hidden = heat || !state.layers.buildings || state.basemap !== 'dark'
-    || !bundle.scenarios[state.scIdx].extra_buildings?.length;
+
+  const sc = bundle.scenarios[state.scIdx];
   const entries = state.colorMode === 'role' ? resolveArchetypes(bundle.archetypes) : ORIGINS;
   $('legend-entries').innerHTML = entries.map(item => `<span><i style="background:${item.color}"></i>${esc(item.label)}</span>`).join('');
-  const summary = bundle.scenarios[state.scIdx].summary;
+  const summary = sc.summary;
   $('legend-scale').textContent = `One map dot represents ${fmtScaleValue(summary.visual_scale_factor || 1)} people`;
+
+  const bKey = $('building-key');
+  const showBuildingsKey = !heat && state.layers.buildings && state.basemap === 'dark';
+  bKey.hidden = !showBuildingsKey;
+  if (showBuildingsKey) {
+    const hasProposed = Boolean(
+      sc.extra_buildings?.length ||
+      sc.interventions?.some(i => i.id === 'int_infill_Z1_bgu_north_quarter')
+    );
+    const hasPocketParks = Boolean(
+      sc.interventions?.some(i => i.id?.startsWith('int_park_pocket_'))
+    );
+    let html = '<div class="bk-head">Buildings</div><div class="bk-list">'
+      + '<span class="bk-item"><i class="bk-rect" style="background:#6e706c"></i>Existing Buildings</span>';
+    if (hasProposed) {
+      html += '<div class="bk-sub">Proposed by land use</div>'
+        + DARK_LANDUSE_LEGEND.map(
+          item => `<span class="bk-item"><i class="bk-rect" style="background:${item.color}"></i>${esc(item.label)}</span>`
+        ).join('');
+    }
+    if (hasPocketParks) {
+      html += '<span class="bk-item"><i class="bk-rect" style="background:#4c6b42"></i>Pocket Parks</span>';
+    }
+    html += '</div>';
+    bKey.innerHTML = html;
+  }
 }
 
 function renderCameraPresets() {

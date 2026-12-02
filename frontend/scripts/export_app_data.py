@@ -582,6 +582,7 @@ def generate_tree_anchors(world: dict[str, Any], sc_id: str) -> list[list[Any]]:
     occ: dict[tuple[int, int], list[tuple[float, float]]] = {}
 
     def can_place(x: float, y: float, min_dist: float) -> bool:
+        x, y = round(x, 1), round(y, 1)
         if x < 15.0 or x > w_m - 15.0 or y < 15.0 or y > h_m - 15.0:
             return False
         if hits_building(x, y, bgrid):
@@ -609,9 +610,76 @@ def generate_tree_anchors(world: dict[str, Any], sc_id: str) -> list[list[Any]]:
         return v - math.floor(v)
 
     for iv in world.get("interventions", []):
+        iv_id = str(iv.get("id", ""))
         kind = str(iv.get("kind", ""))
         geom = iv.get("geometry") or []
-        if kind == "pedestrian_promenade" and len(geom) >= 4:
+        if iv_id.startswith("int_park_pocket_") and len(geom) >= 3:
+            xs = [float(p[0]) for p in geom]
+            ys = [float(p[1]) for p in geom]
+            cx = sum(xs) / len(geom)
+            cy = sum(ys) / len(geom)
+            area = 0.5 * abs(
+                sum(xs[i] * ys[(i + 1) % len(geom)] - xs[(i + 1) % len(geom)] * ys[i] for i in range(len(geom)))
+            )
+            park_cap = min(24, max(16, int(round(area / 280.0))))
+            park_placed = 0
+
+            def _pick_park_kind(h_val: float) -> int:
+                if h_val < 0.36:
+                    return 0
+                if h_val < 0.68:
+                    return 1
+                if h_val < 0.88:
+                    return 2
+                return 3
+
+            # Perimeter ring inset 3.2m inward toward centroid
+            for i in range(len(geom)):
+                if park_placed >= park_cap:
+                    break
+                p0 = geom[i]
+                p1 = geom[(i + 1) % len(geom)]
+                dx, dy = float(p1[0]) - float(p0[0]), float(p1[1]) - float(p0[1])
+                seg_len = math.hypot(dx, dy)
+                if seg_len < 10.0:
+                    continue
+                steps = max(2, int(seg_len // 14.0))
+                for s in range(steps + 1):
+                    if park_placed >= park_cap:
+                        break
+                    t = s / max(1, steps)
+                    bx = float(p0[0]) + dx * t
+                    by = float(p0[1]) + dy * t
+                    ix, iy = cx - bx, cy - by
+                    idist = math.hypot(ix, iy) or 1.0
+                    tx, ty = bx + (ix / idist) * 3.2, by + (iy / idist) * 3.2
+                    if not point_in_poly(tx, ty, geom):
+                        tx, ty = bx * 0.88 + cx * 0.12, by * 0.88 + cy * 0.12
+                    if point_in_poly(tx, ty, geom):
+                        h = det_hash(tx, ty)
+                        if add_tree(tx, ty, 3.5 + h * 1.4, 6.5 + h * 2.8, _pick_park_kind(h), min_dist=9.5):
+                            park_placed += 1
+
+            # Interior jittered grove grid (two passes if compact park needs tighter spacing to hit >= 14 trees)
+            minx, maxx = min(xs), max(xs)
+            miny, maxy = min(ys), max(ys)
+            for grid_step, min_sp in ((11.5, 9.5), (9.0, 7.8)):
+                if park_placed >= (14 if grid_step < 10.0 else park_cap):
+                    break
+                gx_v = minx + 4.5
+                while gx_v <= maxx - 4.5 and park_placed < park_cap:
+                    gy_v = miny + 4.5
+                    while gy_v <= maxy - 4.5 and park_placed < park_cap:
+                        h1 = det_hash(gx_v, gy_v)
+                        h2 = det_hash(gy_v * 1.37, gx_v * 0.73)
+                        tx = gx_v + (h1 - 0.5) * 4.2
+                        ty = gy_v + (h2 - 0.5) * 4.2
+                        if point_in_poly(tx, ty, geom):
+                            if add_tree(tx, ty, 3.6 + h1 * 1.5, 6.8 + h2 * 2.9, _pick_park_kind(h1), min_dist=min_sp):
+                                park_placed += 1
+                        gy_v += grid_step
+                    gx_v += grid_step
+        elif kind == "pedestrian_promenade" and len(geom) >= 4:
             for i in range(len(geom)):
                 p0 = geom[i]
                 p1 = geom[(i + 1) % len(geom)]
@@ -642,7 +710,7 @@ def generate_tree_anchors(world: dict[str, Any], sc_id: str) -> list[list[Any]]:
                 h = det_hash(tx, ty)
                 add_tree(tx, ty, 3.8 + h * 1.3, 7.2 + h * 2.2, 2 if h > 0.5 else 1, min_dist=10.5)
 
-    prom_limit = 230 if sc_id == "open_boulevard" else (390 if sc_id == "connected_mixed_use" else 0)
+    prom_limit = 230 if sc_id == "open_boulevard" else (560 if sc_id == "connected_mixed_use" else 0)
     if prom_limit > 0:
         for e in world.get("edges", []):
             if len(trees) >= prom_limit:
@@ -664,7 +732,7 @@ def generate_tree_anchors(world: dict[str, Any], sc_id: str) -> list[list[Any]]:
             k = 0 if h < 0.4 else (1 if h < 0.72 else (2 if h < 0.9 else 3))
             add_tree(mx + nx * side, my + ny * side, 3.4 + h * 1.3, 6.4 + h * 2.5, k, min_dist=14.5)
 
-    target_total = 72 if sc_id == "baseline" else (245 if sc_id == "open_boulevard" else 440)
+    target_total = 72 if sc_id == "baseline" else (245 if sc_id == "open_boulevard" else 780)
     for e in world.get("edges", []):
         if len(trees) >= target_total:
             break

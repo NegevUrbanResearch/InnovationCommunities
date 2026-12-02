@@ -110,7 +110,8 @@ body:not([data-workspace="map"]) :is(#viewport,#overlay-canvas) { visibility: hi
 #layers-body #legend-entries { gap: 5px 6px; }
 #layers-body #legend-entries span { font-size: 10px; line-height: 1.2; overflow-wrap: break-word; }
 #layers-body #legend-scale { margin-top: 6px; padding-top: 5px; font-size: 9.5px; line-height: 1.3; }
-#layers-body #building-key:not([hidden]) { margin-top: 6px; padding-top: 5px; font-size: 9.5px; }
+#layers-body #building-key:not([hidden]) { margin-top: 6px; padding-top: 6px; gap: 4px; font-size: 9.5px; }
+#layers-body #building-key .bk-list { gap: 3px; }
 .right-rail {
   position: fixed; inset: var(--workspace-top) var(--outer) auto auto; width: clamp(238px,19vw,290px);
   max-height: calc(100dvh - var(--workspace-top) - var(--dock-clearance)); z-index: 20;
@@ -520,18 +521,45 @@ body[data-workspace="analytics"] #analytics-view { overflow-y: auto; overflow-x:
 #search-status:not(:empty) { margin-top: 8px; color: var(--quiet); font-size: 12px; }
 
 #building-key:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 7px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(225, 223, 206, 0.15);
-  color: var(--text-secondary, #c5c5b9);
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(225, 223, 206, 0.16);
+  color: var(--ink-2);
   font-size: 10px;
 }
-#building-key span { display: inline-flex; align-items: center; gap: 5px; }
-#building-key span::before { content: ""; width: 8px; height: 6px; background: #757772; }
-#building-key span + span::before { background: #c1b39e; }
+.bk-head {
+  font-size: 9.5px;
+  font-weight: 620;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+.bk-sub {
+  margin-top: 2px;
+  font-size: 9.5px;
+  color: var(--quiet);
+}
+.bk-list {
+  display: grid;
+  gap: 4px;
+}
+.bk-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.2;
+  color: #e8e8df;
+}
+.bk-rect {
+  width: 11px;
+  height: 7px;
+  flex: 0 0 11px;
+  border-radius: 1.5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
 
 .environment-control {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1px 7px; margin: 0 0 6px;

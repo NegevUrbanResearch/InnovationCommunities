@@ -2,6 +2,8 @@
 
 Interactive 3D web viewer for Innovation Communities (Vite + Three.js + Takram Atmosphere).
 
+> **Note:** This project is under construction with no hosted live website. Build and test the viewer locally in your own Node.js / Python environment.
+
 ## Prerequisites
 
 - Node.js 22+

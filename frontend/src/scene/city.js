@@ -8,11 +8,34 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * and Dark Canvas (sleek light-free clay-slate architectural model).
  * ZERO painted daytime window textures — pure matte surfaces with baked vertex AO!
  */
-// Dark canvas describes development status. Role and origin colors belong to agents.
+// Dark canvas describes development status & land use. Role and origin colors belong to agents.
 const DARK_BUILDINGS = {
   existing: { wall: 0x767774, roof: 0x81827c, plan: 0x666965 },
-  proposed: { wall: 0xb1a28e, roof: 0xc9bba4, plan: 0xc1b39e },
   context:  { wall: 0x646660, roof: 0x646660, plan: 0x4d504e },
+};
+
+const DARK_LANDUSE = {
+  mixed_use: { legend: '#c88b65', plan: 0xc88b65, wall: 0xb57a55, roof: 0xd69b75 },
+  housing:   { legend: '#bfa56e', plan: 0xbfa56e, wall: 0xab925d, roof: 0xcfba86 },
+  academic:  { legend: '#6e9b8f', plan: 0x6e9b8f, wall: 0x5e877c, roof: 0x82afa3 },
+  office:    { legend: '#6684a3', plan: 0x6684a3, wall: 0x577391, roof: 0x7b99b8 },
+  civic:     { legend: '#a67587', plan: 0xa67587, wall: 0x926375, roof: 0xb8899b },
+};
+
+const CAT_TO_DARK_LANDUSE = {
+  mixed_use_infill:   'mixed_use',
+  mixed_use_highrise: 'mixed_use',
+  commercial:         'mixed_use',
+  residential:        'housing',
+  dormitory:          'housing',
+  bgu_academic:       'academic',
+  bgu_student_center: 'academic',
+  soroka_hospital:    'academic',
+  office_tower:       'office',
+  gavyam_tech:        'office',
+  kindergarten:       'civic',
+  station:            'civic',
+  other:              'civic',
 };
 
 const CAT_STYLES = {
@@ -190,6 +213,42 @@ const INFILL_STYLES = {
     emissiveKind: 'infill',
     nightEmissiveHex: 0xffe09c,
     nightGain: 0.95,
+  },
+  bgu_academic: {
+    wallHex: 0xd4cbbe,
+    roofHex: 0xe6dfd3,
+    roughness: 0.80,
+    metalness: 0.04,
+    emissiveKind: 'infill',
+    nightEmissiveHex: 0xffcf82,
+    nightGain: 1.15,
+  },
+  bgu_student_center: {
+    wallHex: 0xcfc4b5,
+    roofHex: 0xe3d9cc,
+    roughness: 0.78,
+    metalness: 0.04,
+    emissiveKind: 'infill',
+    nightEmissiveHex: 0xffc76e,
+    nightGain: 1.35,
+  },
+  gavyam_tech: {
+    wallHex: 0x96b0c4,
+    roofHex: 0xc6d2db,
+    roughness: 0.28,
+    metalness: 0.28,
+    emissiveKind: 'office',
+    nightEmissiveHex: 0xaad4f5,
+    nightGain: 0.36,
+  },
+  soroka_hospital: {
+    wallHex: 0xd3d0c6,
+    roofHex: 0xe1ded4,
+    roughness: 0.76,
+    metalness: 0.05,
+    emissiveKind: 'hospital',
+    nightEmissiveHex: 0xcceeff,
+    nightGain: 0.90,
   },
 };
 
@@ -501,6 +560,50 @@ function appendSolarTables(pos, norm, col, poly, roofY) {
   }
 }
 
+// Place a subtle low planted green-roof inset bed on the largest triangulated roof face.
+// Using barycentric coordinates (u, v >= 0, u + v < 1) keeps every corner inside concave U/C/L wings.
+function appendGreenRoofBed(pos, norm, col, poly, roofY) {
+  const points = poly.map(([x, z]) => new THREE.Vector2(x, z));
+  const faces = THREE.ShapeUtils.triangulateShape(points, []);
+  let best;
+  let largest = 0;
+  for (const [ia, ib, ic] of faces) {
+    const a = points[ia], b = points[ib], c = points[ic];
+    const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    if (area > largest) { largest = area; best = [a, b, c]; }
+  }
+  if (largest < 65) return;
+  const [a, b, c] = best;
+  const along = b.clone().sub(a);
+  const across = c.clone().sub(a);
+  const point = (u, v, h) => [a.x + along.x * u + across.x * v, roofY + h, a.y + along.y * u + across.y * v];
+  const forward = along.cross(across) < 0;
+  const u0 = 0.10, u1 = 0.44, v0 = 0.10, v1 = 0.44;
+  const topH = 0.35;
+  const topCorners = [point(u0, v0, topH), point(u1, v0, topH), point(u1, v1, topH), point(u0, v1, topH)];
+  const botCorners = [point(u0, v0, 0.02), point(u1, v0, 0.02), point(u1, v1, 0.02), point(u0, v1, 0.02)];
+  const topIndices = forward ? [0, 1, 2, 0, 2, 3] : [2, 1, 0, 3, 2, 0];
+  for (const i of topIndices) {
+    pos.push(...topCorners[i]);
+    norm.push(0, 1, 0);
+    col.push(0.30, 0.39, 0.25);
+  }
+  for (let e = 0; e < 4; e++) {
+    const n = (e + 1) % 4;
+    const p0 = botCorners[e], p1 = botCorners[n], p2 = topCorners[n], p3 = topCorners[e];
+    const ex = p1[0] - p0[0], ez = p1[2] - p0[2];
+    const elen = Math.hypot(ex, ez) || 1;
+    const nx = forward ? ez / elen : -ez / elen;
+    const nz = forward ? -ex / elen : ex / elen;
+    const sideVerts = forward ? [p0, p1, p2, p0, p2, p3] : [p1, p0, p3, p1, p3, p2];
+    for (const v of sideVerts) {
+      pos.push(...v);
+      norm.push(nx, 0, nz);
+      col.push(0.42, 0.40, 0.36);
+    }
+  }
+}
+
 // Facade sections have real depth. Ledges and vertical brise-soleil share the
 // existing opaque roof batch and shadow pass with the rest of each building.
 function appendFacadeRelief(pos, norm, col, poly, bottom, top, floors, fins) {
@@ -636,7 +739,10 @@ function buildCategoryGeometries(buildings, halfW, halfH, isInfillBatch) {
       if (h >= 6.5) {
         appendParapetCoping(roofPos, roofNorm, roofCol, poly, roofY, 0.68, tintR, tintG, tintB);
       }
-      if (isInfillBatch && area >= 150 && bIdx % 2 === 0) {
+      if (isInfillBatch && !isHighrise && area >= 120) {
+        if (bIdx % 2 === 0) appendSolarTables(roofPos, roofNorm, roofCol, poly, roofY);
+        else appendGreenRoofBed(roofPos, roofNorm, roofCol, poly, roofY);
+      } else if (isInfillBatch && area >= 150 && bIdx % 2 === 0) {
         appendSolarTables(roofPos, roofNorm, roofCol, poly, roofY);
       } else if (h >= 15.0 && area >= 320 && poly.length <= 16) {
         appendRooftopPenthouse(roofPos, roofNorm, roofCol, poly, cx, cz, roofY, 2.5 + (h > 22 ? 0.9 : 0), 0.36, bIdx * 199 + 7);
@@ -1075,9 +1181,10 @@ export class CityBuilder {
     this.scenarioGroups = [];
     this.themedWallMaterials = []; // { mat, style, isInfill, catName }
     this.buildingViews = [];
-    this.themedRoofMaterials = []; // { mat, style }
+    this.themedRoofMaterials = []; // { mat, style, dark }
     this.contextMaterials = [];
     this.boundaryMaterials = [];
+    this.parkMaterials = [];
     this.lanternMaterials = [];
     this.bridgeSegments = [];
     this.contextBuildingsCount = 0;
@@ -1150,69 +1257,99 @@ export class CityBuilder {
 
   _buildBuildingBatch(buildings, parent, isInfillBatch) {
     if (!buildings.length) return;
-    const dark = isInfillBatch ? DARK_BUILDINGS.proposed : DARK_BUILDINGS.existing;
-    const targetGroup = this._addBuildingViews(parent, buildings.map(b => b[4]), dark, isInfillBatch);
     const cats = this.bundle.base.building_categories || [];
-    const grouped = new Map();
 
+    if (!isInfillBatch) {
+      const dark = DARK_BUILDINGS.existing;
+      const targetGroup = this._addBuildingViews(parent, buildings.map(b => b[4]), dark, false);
+      const grouped = new Map();
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        const catName = cats[b[2]] || 'other';
+        if (!grouped.has(catName)) grouped.set(catName, []);
+        grouped.get(catName).push(b);
+      }
+      for (const [catName, list] of grouped.entries()) {
+        this._buildCategoryMeshes(list, targetGroup, catName, false, dark);
+      }
+      return;
+    }
+
+    // Proposed buildings: group by DARK_LANDUSE bucket so 2D plan views (<= 5 draw calls)
+    // and 3D wall/roof materials inherit per-land-use Dark Canvas colors.
+    const byLandUse = new Map();
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
       const catName = cats[b[2]] || 'other';
-      const key = isInfillBatch ? `infill_${catName}` : catName;
-      if (!grouped.has(key)) grouped.set(key, { catName, list: [] });
-      grouped.get(key).list.push(b);
+      const luKey = CAT_TO_DARK_LANDUSE[catName] || 'mixed_use';
+      if (!byLandUse.has(luKey)) byLandUse.set(luKey, { dark: DARK_LANDUSE[luKey], byCat: new Map() });
+      const bucket = byLandUse.get(luKey);
+      if (!bucket.byCat.has(catName)) bucket.byCat.set(catName, []);
+      bucket.byCat.get(catName).push(b);
     }
 
-    for (const [, { catName, list }] of grouped.entries()) {
-      const style = isInfillBatch
-        ? INFILL_STYLES[catName] || INFILL_STYLES.mixed_use_infill
-        : CAT_STYLES[catName] || CAT_STYLES.other;
-
-      const { wallGeo, roofGeo } = buildCategoryGeometries(list, this.halfW, this.halfH, isInfillBatch);
-      const emisTex = this.nightEmissiveTextures[style.emissiveKind] || this.nightEmissiveTextures.residential;
-
-      if (wallGeo) {
-        // Pure texture-free architectural wall with baked vertex AO + night-ONLY emissive glow!
-        const wallMat = new THREE.MeshStandardMaterial({
-          color: style.wallHex,
-          vertexColors: true,
-          emissive: new THREE.Color(style.nightEmissiveHex),
-          emissiveMap: emisTex,
-          emissiveIntensity: 0.0,
-          roughness: style.roughness,
-          metalness: style.metalness,
-        });
-        const wallMesh = new THREE.Mesh(wallGeo, wallMat);
-        wallMesh.castShadow = true;
-        wallMesh.receiveShadow = true;
-        targetGroup.add(wallMesh);
-
-        this.themedWallMaterials.push({
-          mat: wallMat,
-          style, dark,
-          isInfill: isInfillBatch,
-          catName,
-        });
+    for (const { dark, byCat } of byLandUse.values()) {
+      const footprints = [];
+      for (const list of byCat.values()) {
+        for (let i = 0; i < list.length; i++) footprints.push(list[i][4]);
       }
-
-      if (roofGeo) {
-        const roofMat = new THREE.MeshStandardMaterial({
-          color: style.roofHex,
-          vertexColors: true,
-          roughness: Math.min(0.95, style.roughness + 0.08),
-          metalness: Math.max(0.0, style.metalness * 0.45),
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        });
-        if (!isInfillBatch) applyAerialMaterial(roofMat, this.tiles.districtAerial, this.tiles.basemapCache.satellite.tex, this.tiles.planeSpanM);
-        const roofMesh = new THREE.Mesh(roofGeo, roofMat);
-        roofMesh.castShadow = true;
-        roofMesh.receiveShadow = true;
-        targetGroup.add(roofMesh);
-
-        this.themedRoofMaterials.push({ mat: roofMat, style, dark });
+      const targetGroup = this._addBuildingViews(parent, footprints, dark, true);
+      for (const [catName, list] of byCat.entries()) {
+        this._buildCategoryMeshes(list, targetGroup, catName, true, dark);
       }
+    }
+  }
+
+  _buildCategoryMeshes(list, targetGroup, catName, isInfillBatch, dark) {
+    const style = isInfillBatch
+      ? INFILL_STYLES[catName] || INFILL_STYLES.mixed_use_infill
+      : CAT_STYLES[catName] || CAT_STYLES.other;
+
+    const { wallGeo, roofGeo } = buildCategoryGeometries(list, this.halfW, this.halfH, isInfillBatch);
+    const emisTex = this.nightEmissiveTextures[style.emissiveKind] || this.nightEmissiveTextures.residential;
+
+    if (wallGeo) {
+      // Pure texture-free architectural wall with baked vertex AO + night-ONLY emissive glow!
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: style.wallHex,
+        vertexColors: true,
+        emissive: new THREE.Color(style.nightEmissiveHex),
+        emissiveMap: emisTex,
+        emissiveIntensity: 0.0,
+        roughness: style.roughness,
+        metalness: style.metalness,
+      });
+      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      targetGroup.add(wallMesh);
+
+      this.themedWallMaterials.push({
+        mat: wallMat,
+        style,
+        dark,
+        isInfill: isInfillBatch,
+        catName,
+      });
+    }
+
+    if (roofGeo) {
+      const roofMat = new THREE.MeshStandardMaterial({
+        color: style.roofHex,
+        vertexColors: true,
+        roughness: Math.min(0.95, style.roughness + 0.08),
+        metalness: Math.max(0.0, style.metalness * 0.45),
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      if (!isInfillBatch) applyAerialMaterial(roofMat, this.tiles.districtAerial, this.tiles.basemapCache.satellite.tex, this.tiles.planeSpanM);
+      const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+      targetGroup.add(roofMesh);
+
+      this.themedRoofMaterials.push({ mat: roofMat, style, dark });
     }
   }
 
@@ -1444,19 +1581,55 @@ export class CityBuilder {
         streetsGroup.add(m);
       }
 
-      // 3. Interventions: Promenade, Shaded Plazas, Infill Parcels & Rail Bridges
+      // 3. Interventions: Promenade, Shaded Plazas, Pocket Parks & Rail Bridges
       const promPolys = (campus?.plazas || []).map(p => p.map(pt => this._simToXZ(pt)));
+      const parkPolys = [];
       const railCrossingLines = [];
 
       for (const iv of sc.interventions || []) {
         if (!iv.geometry?.length || (campus && iv.id?.startsWith('int_plaza_Z1_'))) continue;
-        if (iv.kind === 'pedestrian_promenade' || iv.kind === 'shaded_plaza') {
+        if (iv.id?.startsWith('int_park_pocket_')) {
+          if (iv.geometry.length >= 3) {
+            parkPolys.push(iv.geometry.map((p) => this._simToXZ(p)));
+          }
+        } else if (iv.kind === 'pedestrian_promenade' || iv.kind === 'shaded_plaza') {
           if (iv.geometry.length >= 3) {
             promPolys.push(iv.geometry.map((p) => this._simToXZ(p)));
           }
         } else if (iv.kind === 'rail_crossing' && iv.geometry.length >= 2) {
           railCrossingLines.push(iv.geometry.map((p) => this._simToXZ(p)));
         }
+      }
+
+      if (parkPolys.length) {
+        const isDark = this.basemap === 'dark';
+        const parkDeckGeo = buildPolygonsFlat(parkPolys, 0.28);
+        const parkDeckMat = new THREE.MeshStandardMaterial({
+          color: isDark ? 0x223420 : 0x3e5936,
+          roughness: 0.92,
+          metalness: 0.0,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        if (parkDeckGeo) {
+          const pm = new THREE.Mesh(parkDeckGeo, parkDeckMat);
+          pm.receiveShadow = true;
+          interventionsGroup.add(pm);
+        }
+        const parkBorders = parkPolys.map((poly) => ({ pts: [...poly, poly[0]], width: 1.8 }));
+        const parkBorderGeo = buildPolylineRibbons(parkBorders, 0.34, 1.8);
+        const parkBorderMat = new THREE.MeshStandardMaterial({
+          color: isDark ? 0x4c6b42 : 0x677b54,
+          roughness: 0.86,
+          metalness: 0.02,
+        });
+        if (parkBorderGeo) {
+          const pbm = new THREE.Mesh(parkBorderGeo, parkBorderMat);
+          pbm.receiveShadow = true;
+          interventionsGroup.add(pbm);
+        }
+        this.parkMaterials.push({ deckMat: parkDeckMat, borderMat: parkBorderMat });
       }
 
       if (promPolys.length) {
@@ -1635,7 +1808,12 @@ export class CityBuilder {
 
     if (sIdx === 2) {
       for (const iv of sc.interventions || []) {
-        if (iv.kind === 'shaded_plaza' && !iv.id?.startsWith('int_plaza_Z1_') && iv.geometry?.length >= 3) {
+        if (
+          iv.kind === 'shaded_plaza'
+          && !iv.id?.startsWith('int_plaza_Z1_')
+          && !iv.id?.startsWith('int_park_pocket_')
+          && iv.geometry?.length >= 3
+        ) {
           let sx = 0, sy = 0;
           for (const p of iv.geometry) { sx += p[0]; sy += p[1]; }
           pergolaCentersSim.push([sx / iv.geometry.length, sy / iv.geometry.length]);
@@ -1845,6 +2023,11 @@ export class CityBuilder {
         bm.mat.color.setHex(isDark ? 0xa6ac98 : 0x74c2ee);
         bm.mat.opacity = isDark ? 0.14 : 0.28;
       }
+    }
+    for (let i = 0; i < this.parkMaterials.length; i++) {
+      const pm = this.parkMaterials[i];
+      pm.deckMat.color.setHex(isDark ? 0x223420 : 0x3e5936);
+      pm.borderMat.color.setHex(isDark ? 0x4c6b42 : 0x677b54);
     }
   }
 

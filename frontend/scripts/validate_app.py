@@ -235,9 +235,26 @@ def validate_dist_static(dist_dir: Path, require_live: bool = True, min_pop: int
                 hr_count = sum(1 for b in extra_b if len(b) >= 12 and (b[10] == 1 or int(b[9]) >= 9))
                 max_inf_h = max((float(b[7]) for b in extra_b), default=0.0)
                 if sid == "connected_mixed_use":
-                    bundle_s3_buildout_ok = len(extra_b) == 265 and hr_count == 171 and max_inf_h >= 50.0
+                    pocket_ids = {
+                        str(iv.get("id", ""))
+                        for iv in (sc.get("interventions") or [])
+                        if str(iv.get("id", "")).startswith("int_park_pocket_")
+                    }
+                    expected_pockets = {f"int_park_pocket_{i:02d}" for i in range(1, 9)}
+                    bundle_s3_buildout_ok = (
+                        len(extra_b) >= 340
+                        and hr_count >= 10
+                        and max_inf_h >= 34.0
+                        and expected_pockets.issubset(pocket_ids)
+                    )
                     if not bundle_s3_buildout_ok:
-                        issues.append({"kind": "s3_buildout_mismatch", "extra_buildings": len(extra_b), "highrises": hr_count, "max_h": max_inf_h})
+                        issues.append({
+                            "kind": "s3_buildout_mismatch",
+                            "extra_buildings": len(extra_b),
+                            "highrises": hr_count,
+                            "max_h": max_inf_h,
+                            "pocket_parks": sorted(pocket_ids),
+                        })
 
                 tl48_ok = (
                     isinstance(tl48, list)
@@ -328,7 +345,7 @@ def validate_dist_static(dist_dir: Path, require_live: bool = True, min_pop: int
         "bundle_schema_complete": bundle_schema_ok,
         "bundle_3d_geometry_and_highrise_fields_present": bundle_geometry_ok,
         "bundle_exact_96pt_official_boundary_and_4274_context_buildings": bundle_context_ok,
-        "bundle_s3_265_infill_171_highrises_present": bundle_s3_buildout_ok,
+        "bundle_s3_desert_courtyard_buildout_present": bundle_s3_buildout_ok,
         "bundle_timeline48_and_corridor_flows_valid": bundle_analytics_ok,
         "bundle_v8_full_38k_in_district_and_indoor_occupancy_valid": bundle_occupancy_ok,
         "bundle_all_3_scenarios_real_scale_valid": bundle_scenarios_ok,
