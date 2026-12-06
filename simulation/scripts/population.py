@@ -266,6 +266,463 @@ def load_population_spec(path: Optional[Path | str]) -> Optional[dict]:
         return json.load(fh)
 
 
+def load_qgis_population_summary(
+    world: dict,
+    scenario_id: str,
+    qgis_pop_path: Optional[Path | str] = None,
+) -> Tuple[Optional[dict], Optional[dict]]:
+    """Return `(scenario_qgis_summary, baseline_qgis_summary)` from world meta or population_from_qgis.json."""
+    meta = world.get("meta") or {}
+    sc_sum = meta.get("qgis_population_summary") if isinstance(meta.get("qgis_population_summary"), dict) else None
+    base_sum: Optional[dict] = sc_sum if scenario_id == "baseline" else None
+
+    if qgis_pop_path is not None:
+        qp = Path(qgis_pop_path)
+        if qp.exists():
+            try:
+                raw = json.loads(qp.read_text(encoding="utf-8"))
+                sc_map = raw.get("scenarios") or {}
+                if sc_sum is None and isinstance(sc_map.get(scenario_id), dict):
+                    sc_sum = sc_map[scenario_id]
+                if base_sum is None and isinstance(sc_map.get("baseline"), dict):
+                    base_sum = sc_map["baseline"]
+            except Exception:
+                pass
+    return sc_sum, base_sum
+
+
+def load_qgis_portal_summary(
+    world: dict,
+    scenario_id: str,
+    qgis_pop_path: Optional[Path | str] = None,
+) -> Optional[dict]:
+    """Return QGIS `portals_summary` for `scenario_id` from world meta or population_from_qgis.json."""
+    meta = world.get("meta") or {}
+    ps = meta.get("qgis_portal_summary")
+    if isinstance(ps, dict) and ps.get("by_origin_bucket"):
+        return ps
+    qpop = meta.get("qgis_population_summary")
+    if isinstance(qpop, dict) and isinstance(qpop.get("portals_summary"), dict):
+        return qpop["portals_summary"]
+    if qgis_pop_path is not None:
+        qp = Path(qgis_pop_path)
+        if qp.exists():
+            try:
+                raw = json.loads(qp.read_text(encoding="utf-8"))
+                top_ps = (raw.get("portals_summary") or {}).get(scenario_id)
+                if isinstance(top_ps, dict) and top_ps.get("by_origin_bucket"):
+                    return top_ps
+                sc_ps = ((raw.get("scenarios") or {}).get(scenario_id) or {}).get("portals_summary")
+                if isinstance(sc_ps, dict) and sc_ps.get("by_origin_bucket"):
+                    return sc_ps
+            except Exception:
+                pass
+    return None
+
+
+def load_qgis_sim_params(
+    world: dict,
+    qgis_pop_path: Optional[Path | str] = None,
+) -> Optional[dict]:
+    """Return QGIS non-spatial parameter tables (`sim_config`, `sim_archetypes`, `sim_origin_matrix`)."""
+    meta = world.get("meta") or {}
+    sp = meta.get("qgis_sim_params")
+    if isinstance(sp, dict) and (sp.get("sim_config") or sp.get("sim_archetypes") or sp.get("sim_origin_matrix")):
+        return sp
+    if qgis_pop_path is not None:
+        qp = Path(qgis_pop_path)
+        if qp.exists():
+            try:
+                raw = json.loads(qp.read_text(encoding="utf-8"))
+                sp2 = raw.get("sim_params")
+                if isinstance(sp2, dict):
+                    return sp2
+                if raw.get("sim_config") or raw.get("sim_archetypes") or raw.get("sim_origin_matrix"):
+                    return {
+                        "sim_config": raw.get("sim_config") or {},
+                        "sim_archetypes": raw.get("sim_archetypes") or {},
+                        "sim_origin_matrix": raw.get("sim_origin_matrix") or {},
+                    }
+            except Exception:
+                pass
+    return None
+
+
+def merge_qgis_sim_params_into_pop_spec(
+    pop_spec: Optional[dict],
+    world: dict,
+    scenario_id: str,
+    qgis_pop_path: Optional[Path | str] = None,
+) -> Tuple[Optional[dict], Optional[dict]]:
+    """Merge QGIS `sim_config`, `sim_archetypes`, and `sim_origin_matrix` as leading numeric source of truth.
+
+    Preserves `sources[]` and bibliographic metadata from `population_spec.json` while honoring edits made
+    in QGIS to `sim_config.total_daily_pop_override`, `sim_archetypes.baseline_daily_pop`, `sim_archetypes.s3_conv_*`,
+    or individual cells in `sim_origin_matrix`.
+    Returns `(merged_spec, qgis_sim_params)`. Never mutates input `pop_spec`.
+    """
+    sim_params = load_qgis_sim_params(world, qgis_pop_path)
+    if sim_params is None:
+        return pop_spec, None
+
+    adj = json.loads(json.dumps(pop_spec)) if pop_spec is not None else {}
+    cfg_map = sim_params.get("sim_config") or {}
+    arch_map = sim_params.get("sim_archetypes") or {}
+    omat_q = sim_params.get("sim_origin_matrix") or {}
+
+    sc_cfg = cfg_map.get(scenario_id) or {}
+    if sc_cfg.get("visual_sample_size"):
+        adj["visual_sample_size"] = int(sc_cfg["visual_sample_size"])
+
+    # 1. Seed origin_matrix_by_scenario from QGIS `sim_origin_matrix` when present
+    omat: Dict[str, dict] = adj.setdefault("origin_matrix_by_scenario", {})
+    for sc in SCENARIO_IDS:
+        q_sc = omat_q.get(sc)
+        if isinstance(q_sc, dict) and isinstance(q_sc.get("counts"), dict):
+            counts_sc: Dict[str, Dict[str, int]] = {}
+            for r in ARCHETYPES:
+                row = q_sc["counts"].get(r)
+                if isinstance(row, dict):
+                    counts_sc[r] = {ob: max(0, int(row.get(ob, 0))) for ob in ORIGIN_BUCKETS}
+                elif isinstance((omat.get(sc) or {}).get("counts", {}).get(r), dict):
+                    counts_sc[r] = {ob: max(0, int(omat[sc]["counts"][r].get(ob, 0))) for ob in ORIGIN_BUCKETS}
+                else:
+                    counts_sc[r] = {ob: 0 for ob in ORIGIN_BUCKETS}
+            omat[sc] = {"counts": counts_sc}
+
+    # 2. Reconcile `sim_archetypes.baseline_daily_pop` and `s3_conv_*` edits
+    orig_s3_conv = (pop_spec or {}).get("s3_conversion_rates") or {}
+    for r in ARCHETYPES:
+        a_rec = arch_map.get(r)
+        if not isinstance(a_rec, dict):
+            continue
+        target_base = int(a_rec.get("baseline_daily_pop", 0))
+        base_counts = (omat.get("baseline") or {}).get("counts", {}).get(r)
+        if base_counts is not None:
+            base_sum = sum(base_counts.values())
+            if target_base > 0 and target_base != base_sum:
+                # User edited `baseline_daily_pop` in `sim_archetypes` -> scale rows across scenarios proportionally!
+                for sc in SCENARIO_IDS:
+                    sc_row = (omat.get(sc) or {}).get("counts", {}).get(r)
+                    if sc_row is not None and sum(sc_row.values()) > 0:
+                        omat[sc]["counts"][r] = _allocate_counts(
+                            target_base, [(ob, float(sc_row[ob])) for ob in ORIGIN_BUCKETS]
+                        )
+
+        # If user edited `s3_conv_*` in `sim_archetypes`, recompute S3 row from baseline row!
+        c_tr = float(a_rec.get("s3_conv_train", 0.0))
+        c_car = float(a_rec.get("s3_conv_car", 0.0))
+        c_nb = float(a_rec.get("s3_conv_neighb", 0.0))
+        ref_c = orig_s3_conv.get(r) or {}
+        conv_edited = bool(ref_c) and (
+            abs(c_tr - float(ref_c.get("from_center_israel_train", c_tr))) > 0.005
+            or abs(c_car - float(ref_c.get("from_greater_beersheba_commuter", c_car))) > 0.005
+            or abs(c_nb - float(ref_c.get("from_adjacent_neighborhood_b", c_nb))) > 0.005
+        )
+        if conv_edited and base_counts is not None and "connected_mixed_use" in omat:
+            b_row = omat["baseline"]["counts"][r]
+            b_tot = sum(b_row.values())
+            if b_tot > 0:
+                rem_tr = b_row["center_israel_train"] * (1.0 - c_tr)
+                rem_car = b_row["greater_beersheba_commuter"] * (1.0 - c_car)
+                rem_nb = b_row["adjacent_neighborhood_b"] * (1.0 - c_nb)
+                new_lw = (
+                    b_row["district_live_work"]
+                    + b_row["center_israel_train"] * c_tr
+                    + b_row["greater_beersheba_commuter"] * c_car
+                    + b_row["adjacent_neighborhood_b"] * c_nb
+                )
+                omat["connected_mixed_use"]["counts"][r] = _allocate_counts(
+                    b_tot,
+                    [
+                        ("center_israel_train", rem_tr),
+                        ("greater_beersheba_commuter", rem_car),
+                        ("adjacent_neighborhood_b", rem_nb),
+                        ("district_live_work", new_lw),
+                    ],
+                )
+
+    # 3. Recompute probabilities & totals_by_origin for every scenario, and active scenario archetype_counts
+    for sc in SCENARIO_IDS:
+        sc_block = omat.get(sc)
+        if not isinstance(sc_block, dict) or not isinstance(sc_block.get("counts"), dict):
+            continue
+        sc_counts = sc_block["counts"]
+        sc_probs: Dict[str, Dict[str, float]] = {}
+        sc_totals: Dict[str, int] = {ob: 0 for ob in ORIGIN_BUCKETS}
+        for r in ARCHETYPES:
+            crow = sc_counts.get(r) or {ob: 0 for ob in ORIGIN_BUCKETS}
+            rtot = max(1, sum(crow.values()))
+            sc_probs[r] = {ob: round(crow[ob] / rtot, 6) for ob in ORIGIN_BUCKETS}
+            for ob in ORIGIN_BUCKETS:
+                sc_totals[ob] += crow[ob]
+        omat[sc] = {
+            "counts": sc_counts,
+            "probabilities": sc_probs,
+            "totals_by_origin": sc_totals,
+        }
+
+    # Resolve scenario-specific archetype_counts from active scenario's origin matrix (or sim_archetypes)
+    sc_omat = omat.get(scenario_id)
+    if isinstance(sc_omat, dict) and isinstance(sc_omat.get("counts"), dict):
+        arch_counts = {r: sum(sc_omat["counts"][r].values()) for r in ARCHETYPES}
+    elif arch_map:
+        arch_counts = {r: int((arch_map.get(r) or {}).get("baseline_daily_pop", 0)) for r in ARCHETYPES}
+    else:
+        arch_counts = {r: int((adj.get("archetype_counts") or {}).get(r, 0)) for r in ARCHETYPES}
+
+    # 4. Honor `sim_config.total_daily_pop_override` if set in QGIS!
+    pop_ov = sc_cfg.get("total_daily_pop_override")
+    if pop_ov is not None and int(pop_ov) > 0:
+        target_tot = int(pop_ov)
+        arch_counts = _allocate_counts(target_tot, [(r, float(arch_counts[r])) for r in ARCHETYPES])
+        if isinstance(sc_omat, dict) and isinstance(sc_omat.get("counts"), dict):
+            new_c: Dict[str, Dict[str, int]] = {}
+            new_p: Dict[str, Dict[str, float]] = {}
+            new_t: Dict[str, int] = {ob: 0 for ob in ORIGIN_BUCKETS}
+            for r in ARCHETYPES:
+                crow = sc_omat["counts"][r]
+                alloc = _allocate_counts(arch_counts[r], [(ob, float(crow[ob])) for ob in ORIGIN_BUCKETS])
+                new_c[r] = alloc
+                new_p[r] = {ob: round(alloc[ob] / max(1, arch_counts[r]), 6) for ob in ORIGIN_BUCKETS}
+                for ob in ORIGIN_BUCKETS:
+                    new_t[ob] += alloc[ob]
+            omat[scenario_id] = {"counts": new_c, "probabilities": new_p, "totals_by_origin": new_t}
+
+    adj["archetype_counts"] = arch_counts
+    adj["total_daily_population"] = sum(arch_counts.values())
+    return adj, sim_params
+
+
+def _apply_portal_inflow_scaling_to_matrix(
+    adj: dict,
+    scenario_id: str,
+    portal_sum: Optional[dict],
+    *,
+    only_if_changed: bool = False,
+    reference_totals: Optional[Dict[str, int]] = None,
+) -> bool:
+    """Scale external commuter buckets in `adj['origin_matrix_by_scenario'][scenario_id]` to match QGIS portal inflows.
+
+    Returns True if any external commuter bucket was adjusted.
+    """
+    if not isinstance(portal_sum, dict):
+        return False
+    by_ob = portal_sum.get("by_origin_bucket")
+    if not isinstance(by_ob, dict):
+        return False
+
+    ext_buckets = ("center_israel_train", "greater_beersheba_commuter", "adjacent_neighborhood_b")
+    qgis_inflows: Dict[str, int] = {}
+    for ob in ext_buckets:
+        val = int((by_ob.get(ob) or {}).get("daily_inflow", 0))
+        if val > 0:
+            qgis_inflows[ob] = val
+    if not qgis_inflows:
+        return False
+
+    omat = adj.get("origin_matrix_by_scenario")
+    if not isinstance(omat, dict):
+        return False
+    sc_block = omat.get(scenario_id) or omat.get("baseline")
+    if not isinstance(sc_block, dict) or not isinstance(sc_block.get("counts"), dict):
+        return False
+
+    sc_counts: Dict[str, Dict[str, int]] = {
+        r: {ob: max(0, int((sc_block["counts"].get(r) or {}).get(ob, 0))) for ob in ORIGIN_BUCKETS}
+        for r in ARCHETYPES
+    }
+    cur_totals = {ob: sum(sc_counts[r][ob] for r in ARCHETYPES) for ob in ORIGIN_BUCKETS}
+    cmp_totals = reference_totals if reference_totals is not None else cur_totals
+
+    if only_if_changed:
+        changed = any(
+            abs(qgis_inflows[ob] - cmp_totals.get(ob, cur_totals[ob])) / max(1.0, float(cmp_totals.get(ob, cur_totals[ob]))) > 0.01
+            for ob in qgis_inflows
+        )
+        if not changed:
+            return False
+
+    for ob, target_inflow in qgis_inflows.items():
+        if cur_totals[ob] <= 0:
+            continue
+        role_weights = [(r, float(sc_counts[r][ob])) for r in ARCHETYPES]
+        alloc_roles = _allocate_counts(target_inflow, role_weights)
+        for r in ARCHETYPES:
+            sc_counts[r][ob] = alloc_roles[r]
+
+    new_arch: Dict[str, int] = {}
+    sc_probs: Dict[str, Dict[str, float]] = {}
+    sc_totals: Dict[str, int] = {ob: 0 for ob in ORIGIN_BUCKETS}
+    for r in ARCHETYPES:
+        r_tot = sum(sc_counts[r].values())
+        new_arch[r] = r_tot
+        sc_probs[r] = {ob: round(sc_counts[r][ob] / max(1, r_tot), 6) for ob in ORIGIN_BUCKETS}
+        for ob in ORIGIN_BUCKETS:
+            sc_totals[ob] += sc_counts[r][ob]
+
+    adj["archetype_counts"] = new_arch
+    adj["total_daily_population"] = sum(new_arch.values())
+    omat[scenario_id] = {
+        "counts": sc_counts,
+        "probabilities": sc_probs,
+        "totals_by_origin": sc_totals,
+    }
+    return True
+
+
+def apply_qgis_density_to_pop_spec(
+    pop_spec: Optional[dict],
+    world: dict,
+    scenario_id: str,
+    qgis_pop_path: Optional[Path | str] = None,
+) -> Tuple[Optional[dict], Optional[dict]]:
+    """Scale population_spec archetype totals, live-work share & external portal commuters from QGIS.
+
+    Honors QGIS non-spatial `sim_config`, `sim_archetypes`, and `sim_origin_matrix` tables first,
+    then applies building density & portal inflow scaling per `sim_config` toggles.
+    Returns `(adjusted_pop_spec, qgis_scaling_info)`. Never mutates input `pop_spec`.
+    """
+    orig_ref_totals = (
+        ((pop_spec or {}).get("origin_matrix_by_scenario") or {}).get(scenario_id, {}).get("totals_by_origin")
+    )
+    merged_spec, sim_params = merge_qgis_sim_params_into_pop_spec(pop_spec, world, scenario_id, qgis_pop_path)
+    sc_sum, base_sum = load_qgis_population_summary(world, scenario_id, qgis_pop_path)
+    portal_sum = load_qgis_portal_summary(world, scenario_id, qgis_pop_path)
+    if sc_sum is None and portal_sum is None and sim_params is None:
+        return pop_spec, None
+
+    sc_cfg = ((sim_params or {}).get("sim_config") or {}).get(scenario_id) or {}
+    arch_cfg = (sim_params or {}).get("sim_archetypes") or {}
+    use_bldg_density = bool(sc_cfg.get("use_qgis_building_density", True))
+    use_portal_inflows = bool(sc_cfg.get("use_qgis_portal_inflows", True))
+
+    ratios = (sc_sum or {}).get("density_ratios_vs_baseline") or {}
+    gfa_ratio = float(ratios.get("gfa_ratio", 1.0))
+    res_ratio = float(ratios.get("residents_ratio", 1.0))
+    jobs_ratio = float(ratios.get("jobs_visitors_ratio", 1.0))
+    daily_ratio = float(ratios.get("daily_pop_ratio", 1.0))
+    infill_res = int((sc_sum or {}).get("infill_est_residents", 0))
+    infill_jobs = int((sc_sum or {}).get("infill_est_jobs_visitors", 0))
+    infill_daily = int((sc_sum or {}).get("infill_est_daily_pop", 0))
+
+    if merged_spec is None:
+        # Derive a complete population_spec directly from QGIS archetype occupancy
+        by_arch = (sc_sum or {}).get("by_archetype") or {}
+        arch_counts = {
+            r: max(50, int((by_arch.get(r) or {}).get("est_daily_pop", 0)))
+            for r in ARCHETYPES
+        }
+        tot = sum(arch_counts.values())
+        info = {
+            "mode": "qgis_direct",
+            "scenario_id": scenario_id,
+            "total_daily_population": tot,
+            "infill_est_residents": infill_res,
+            "infill_est_jobs_visitors": infill_jobs,
+            "density_ratios_vs_baseline": ratios,
+            "portal_inflow_total": int((portal_sum or {}).get("total_daily_inflow", 0)),
+        }
+        return {"total_daily_population": tot, "archetype_counts": arch_counts}, info
+
+    adj = json.loads(json.dumps(merged_spec))
+    orig_arch = {r: max(0, int(adj.get("archetype_counts", {}).get(r, 0))) for r in ARCHETYPES}
+
+    # Scale archetypes with QGIS building occupancy when enabled and not overridden by total_daily_pop_override
+    new_arch = dict(orig_arch)
+    has_pop_override = sc_cfg.get("total_daily_pop_override") is not None
+    if use_bldg_density and not has_pop_override and scenario_id != "baseline" and sc_sum is not None:
+        res_scale = max(0.5, min(2.5, 1.0 + 0.35 * (res_ratio - 1.0)))
+        job_scale = max(0.5, min(2.0, 1.0 + 0.20 * (jobs_ratio - 1.0)))
+        for r in ARCHETYPES:
+            dsrc = str((arch_cfg.get(r) or {}).get("density_source") or "")
+            if dsrc == "scale_with_buildings" or (not dsrc and r == "district_resident"):
+                new_arch[r] = max(1, int(round(orig_arch[r] * res_scale)))
+            elif not dsrc and r == "gavyam_worker":
+                new_arch[r] = max(1, int(round(orig_arch[r] * job_scale)))
+
+    new_total = sum(new_arch.values())
+    adj["archetype_counts"] = new_arch
+    adj["total_daily_population"] = new_total
+
+    # Scale live-work conversion smoothly according to QGIS infill residential capacity!
+    omat = adj.get("origin_matrix_by_scenario")
+    if use_bldg_density and isinstance(omat, dict) and "baseline" in omat and "connected_mixed_use" in omat and sc_sum is not None:
+        base_mat = omat["baseline"].get("counts") or {}
+        s3_mat = omat["connected_mixed_use"].get("counts") or {}
+        ref_new_lw = max(
+            1000.0,
+            float((adj.get("s3_commute_deltas") or {}).get("new_live_work_residents", 7265.0)),
+        )
+        if infill_res > 0:
+            lw_factor = max(0.05, min(1.85, infill_res / ref_new_lw))
+        else:
+            lw_factor = 0.0
+
+        sc_counts: Dict[str, Dict[str, int]] = {}
+        sc_probs: Dict[str, Dict[str, float]] = {}
+        sc_totals: Dict[str, int] = {ob: 0 for ob in ORIGIN_BUCKETS}
+
+        for role in ARCHETYPES:
+            r_tot = new_arch[role]
+            b_row = base_mat.get(role) or {}
+            s_row = s3_mat.get(role) or b_row
+            b_sum = max(1.0, float(sum(b_row.values())))
+            s_sum = max(1.0, float(sum(s_row.values())))
+
+            b_p = {ob: float(b_row.get(ob, 0.0)) / b_sum for ob in ORIGIN_BUCKETS}
+            s_p = {ob: float(s_row.get(ob, 0.0)) / s_sum for ob in ORIGIN_BUCKETS}
+
+            if lw_factor <= 0.0:
+                w = [(ob, b_p[ob]) for ob in ORIGIN_BUCKETS]
+            else:
+                raw_p: Dict[str, float] = {}
+                for ob in ORIGIN_BUCKETS:
+                    raw_p[ob] = max(0.0, b_p[ob] + lw_factor * (s_p[ob] - b_p[ob]))
+                psum = sum(raw_p.values()) or 1.0
+                w = [(ob, raw_p[ob] / psum) for ob in ORIGIN_BUCKETS]
+
+            alloc = _allocate_counts(r_tot, w)
+            sc_counts[role] = alloc
+            sc_probs[role] = {ob: round(alloc[ob] / max(1, r_tot), 6) for ob in ORIGIN_BUCKETS}
+            for ob in ORIGIN_BUCKETS:
+                sc_totals[ob] += alloc[ob]
+
+        omat[scenario_id] = {
+            "counts": sc_counts,
+            "probabilities": sc_probs,
+            "totals_by_origin": sc_totals,
+        }
+
+    # Apply active QGIS portal daily_inflow scaling when enabled (without clobbering direct sim_origin_matrix edits!)
+    portals_scaled = False
+    if use_portal_inflows and not has_pop_override:
+        portals_scaled = _apply_portal_inflow_scaling_to_matrix(
+            adj,
+            scenario_id,
+            portal_sum,
+            only_if_changed=(sim_params is not None),
+            reference_totals=orig_ref_totals,
+        )
+
+    info = {
+        "mode": "qgis_density_scaled",
+        "scenario_id": scenario_id,
+        "total_daily_population": int(adj.get("total_daily_population", new_total)),
+        "infill_est_residents": infill_res,
+        "infill_est_jobs_visitors": infill_jobs,
+        "infill_est_daily_pop": infill_daily,
+        "gfa_ratio": gfa_ratio,
+        "residents_ratio": res_ratio,
+        "jobs_visitors_ratio": jobs_ratio,
+        "daily_pop_ratio": daily_ratio,
+        "portals_scaled": portals_scaled,
+        "sim_params_loaded": sim_params is not None,
+        "portal_inflow_total": int((portal_sum or {}).get("total_daily_inflow", 0)),
+    }
+    return adj, info
+
+
 def _allocate_counts(total: int, weights: Sequence[Tuple[str, float]]) -> Dict[str, int]:
     total_w = sum(max(0.0, float(w)) for _, w in weights)
     if total_w <= 0.0:
@@ -500,25 +957,77 @@ class _AnchorPool:
             or self.infill_bldgs_by_cat.get("mixed_use_highrise")
             or self.infill_bldgs_by_cat.get("mixed_use_infill")
             or self.infill_bldgs_by_cat.get("residential")
+            or any(
+                b.get("is_infill")
+                and (
+                    b.get("land_use") in ("mixed_use", "residential", "dormitory")
+                    or b.get("is_mixed_use")
+                    or int(b.get("est_residents") or 0) > 0
+                )
+                for b in self.buildings
+            )
         )
         self.has_infill_offices: bool = bool(
             self.infill_pois_by_kind.get("tech_office")
             or self.infill_bldgs_by_cat.get("office_tower")
+            or any(b.get("is_infill") and b.get("land_use") == "office_tech" for b in self.buildings)
         )
         self.has_infill_campus: bool = bool(
             self.infill_pois_by_kind.get("campus_building")
             or self.infill_bldgs_by_cat.get("bgu_academic")
+            or any(b.get("is_infill") and b.get("land_use") == "academic" for b in self.buildings)
         )
         self.has_kindergarten: bool = bool(self.pois_by_kind.get("kindergarten"))
 
-        # Capacity-weighted S3 infill anchor pools across ALL dense parcels (Zones 1-12)
+        # Capacity-weighted anchor pools: prefer QGIS building occupancy (`est_residents`,
+        # `est_jobs_visitors`, `est_daily_pop`) when present, with graceful fallback to `levels`!
         infill_node_levels: Dict[int, float] = {}
+        infill_node_res: Dict[int, float] = defaultdict(float)
+        infill_node_jobs: Dict[int, float] = defaultdict(float)
+        self._node_res_weight: Dict[int, float] = defaultdict(float)
+        self._node_jobs_weight: Dict[int, float] = defaultdict(float)
+        self._bldg_by_id: Dict[str, dict] = {}
+        self.has_qgis_occupancy: bool = False
+
         for b in self.buildings:
+            bid = str(b.get("id") or "")
+            if bid:
+                self._bldg_by_id[bid] = b
+            nid = int(b["node_id"])
+            b_res = float(b.get("est_residents") or 0.0)
+            b_jobs = float(b.get("est_jobs_visitors") or 0.0)
+            if b_res > 0.0 or b_jobs > 0.0 or b.get("est_daily_pop") is not None:
+                self.has_qgis_occupancy = True
+            if b_res > 0.0:
+                self._node_res_weight[nid] += b_res
+            if b_jobs > 0.0:
+                self._node_jobs_weight[nid] += b_jobs
             if b.get("is_infill"):
-                nid = int(b["node_id"])
                 lvl = float(b.get("levels") or max(1.0, float(b.get("height_m", 15.0)) / 3.4))
                 if lvl > infill_node_levels.get(nid, 0.0):
                     infill_node_levels[nid] = lvl
+                if b_res > 0.0:
+                    infill_node_res[nid] += b_res
+                if b_jobs > 0.0:
+                    infill_node_jobs[nid] += b_jobs
+
+        def _poi_res_weight(p: dict, default_lvl: float) -> float:
+            b = self._bldg_by_id.get(str(p.get("building_id") or ""))
+            if b is not None and float(b.get("est_residents") or 0.0) > 0.0:
+                return float(b["est_residents"])
+            nid = int(p["node_id"])
+            if infill_node_res.get(nid, 0.0) > 0.0:
+                return infill_node_res[nid]
+            return infill_node_levels.get(nid, default_lvl)
+
+        def _poi_jobs_weight(p: dict, default_lvl: float) -> float:
+            b = self._bldg_by_id.get(str(p.get("building_id") or ""))
+            if b is not None and float(b.get("est_jobs_visitors") or 0.0) > 0.0:
+                return float(b["est_jobs_visitors"])
+            nid = int(p["node_id"])
+            if infill_node_jobs.get(nid, 0.0) > 0.0:
+                return infill_node_jobs[nid]
+            return infill_node_levels.get(nid, default_lvl)
 
         def _build_weighted(items: List[Tuple[int, Optional[str], float]]) -> Tuple[List[Tuple[int, Optional[str]]], List[float]]:
             anchors: List[Tuple[int, Optional[str]]] = []
@@ -531,66 +1040,83 @@ class _AnchorPool:
                 cum_w.append(acc)
             return anchors, cum_w
 
-        # Housing pools: weight by building floor capacity so 10-15F high-rises house proportionally more people
+        # Housing pools: weight proportionally to QGIS `est_residents` (fallback: building levels)
         stud_items: List[Tuple[int, Optional[str], float]] = []
         gen_items: List[Tuple[int, Optional[str], float]] = []
         seen_housing_nids: set[int] = set()
         for p in self.infill_pois_by_kind.get("dormitory", ()):
             nid = int(p["node_id"])
-            lvl = infill_node_levels.get(nid, 8.0)
-            stud_items.append((nid, str(p["id"]), lvl * 2.6))
-            gen_items.append((nid, str(p["id"]), lvl * 0.35))
+            cap_w = _poi_res_weight(p, 8.0)
+            stud_items.append((nid, str(p["id"]), cap_w * 2.6))
+            gen_items.append((nid, str(p["id"]), cap_w * 0.35))
             seen_housing_nids.add(nid)
         for p in self.infill_pois_by_kind.get("housing", ()):
             nid = int(p["node_id"])
-            lvl = infill_node_levels.get(nid, 8.0)
+            cap_w = _poi_res_weight(p, 8.0)
             pz = str(p.get("zone", ""))
             stud_mult = 1.05 if pz in ("north_innovation_open", "train_station") else 0.70
-            stud_items.append((nid, str(p["id"]), lvl * stud_mult))
-            gen_items.append((nid, str(p["id"]), lvl * 1.45))
+            stud_items.append((nid, str(p["id"]), cap_w * stud_mult))
+            gen_items.append((nid, str(p["id"]), cap_w * 1.45))
             seen_housing_nids.add(nid)
-        for cat in ("mixed_use_highrise", "mixed_use_infill", "residential", "dormitory"):
-            for b in self.infill_bldgs_by_cat.get(cat, ()):
-                nid = int(b["node_id"])
-                if nid in seen_housing_nids:
-                    continue
-                lvl = float(b.get("levels") or max(1.0, float(b.get("height_m", 15.0)) / 3.4))
-                stud_items.append((nid, None, lvl * (2.2 if cat == "dormitory" else 0.75)))
-                gen_items.append((nid, None, lvl * (0.35 if cat == "dormitory" else 1.25)))
-                seen_housing_nids.add(nid)
+        for b in self.buildings:
+            if not b.get("is_infill"):
+                continue
+            cat = str(b.get("category", "other"))
+            lu = str(b.get("land_use", ""))
+            if cat not in ("mixed_use_highrise", "mixed_use_infill", "residential", "dormitory") and lu not in ("mixed_use", "residential", "dormitory") and int(b.get("est_residents") or 0) <= 0:
+                continue
+            nid = int(b["node_id"])
+            if nid in seen_housing_nids:
+                continue
+            b_res = float(b.get("est_residents") or 0.0)
+            cap_w = b_res if b_res > 0.0 else float(b.get("levels") or max(1.0, float(b.get("height_m", 15.0)) / 3.4))
+            is_dorm = (cat == "dormitory" or lu == "dormitory")
+            stud_items.append((nid, None, cap_w * (2.2 if is_dorm else 0.75)))
+            gen_items.append((nid, None, cap_w * (0.35 if is_dorm else 1.25)))
+            seen_housing_nids.add(nid)
 
         self._infill_student_anchors, self._infill_student_cumw = _build_weighted(stud_items)
         self._infill_housing_anchors, self._infill_housing_cumw = _build_weighted(gen_items)
 
-        # Infill innovation office tower pool (Zones 3-7 & 12: Gav-Yam lots, East R&D, Station TOD)
+        # Infill innovation office tower pool (weighted by QGIS `est_jobs_visitors` or levels)
         off_items: List[Tuple[int, Optional[str], float]] = []
         seen_off_nids: set[int] = set()
         for p in self.infill_pois_by_kind.get("tech_office", ()):
             nid = int(p["node_id"])
-            lvl = infill_node_levels.get(nid, 10.0)
-            off_items.append((nid, str(p["id"]), lvl))
+            cap_w = _poi_jobs_weight(p, 10.0)
+            off_items.append((nid, str(p["id"]), cap_w))
             seen_off_nids.add(nid)
-        for b in self.infill_bldgs_by_cat.get("office_tower", ()):
+        for b in self.buildings:
+            if not b.get("is_infill"):
+                continue
+            if b.get("category") != "office_tower" and b.get("land_use") != "office_tech":
+                continue
             nid = int(b["node_id"])
             if nid not in seen_off_nids:
-                lvl = float(b.get("levels") or max(1.0, float(b.get("height_m", 32.0)) / 3.4))
-                off_items.append((nid, None, lvl))
+                b_jobs = float(b.get("est_jobs_visitors") or 0.0)
+                cap_w = b_jobs if b_jobs > 0.0 else float(b.get("levels") or max(1.0, float(b.get("height_m", 32.0)) / 3.4))
+                off_items.append((nid, None, cap_w))
                 seen_off_nids.add(nid)
         self._infill_office_anchors, self._infill_office_cumw = _build_weighted(off_items)
 
-        # Infill BGU Northern Campus academic/research wings pool (Way 355320610)
+        # Infill BGU Northern Campus academic/research wings pool (weighted by QGIS `est_jobs_visitors` or levels)
         camp_items: List[Tuple[int, Optional[str], float]] = []
         seen_camp_nids: set[int] = set()
         for p in self.infill_pois_by_kind.get("campus_building", ()):
             nid = int(p["node_id"])
-            lvl = infill_node_levels.get(nid, 7.0)
-            camp_items.append((nid, str(p["id"]), lvl))
+            cap_w = _poi_jobs_weight(p, 7.0)
+            camp_items.append((nid, str(p["id"]), cap_w))
             seen_camp_nids.add(nid)
-        for b in self.infill_bldgs_by_cat.get("bgu_academic", ()):
+        for b in self.buildings:
+            if not b.get("is_infill"):
+                continue
+            if b.get("category") != "bgu_academic" and b.get("land_use") != "academic":
+                continue
             nid = int(b["node_id"])
             if nid not in seen_camp_nids:
-                lvl = float(b.get("levels") or max(1.0, float(b.get("height_m", 24.0)) / 3.4))
-                camp_items.append((nid, None, lvl))
+                b_jobs = float(b.get("est_jobs_visitors") or 0.0)
+                cap_w = b_jobs if b_jobs > 0.0 else float(b.get("levels") or max(1.0, float(b.get("height_m", 24.0)) / 3.4))
+                camp_items.append((nid, None, cap_w))
                 seen_camp_nids.add(nid)
         self._infill_campus_anchors, self._infill_campus_cumw = _build_weighted(camp_items)
 
@@ -598,12 +1124,12 @@ class _AnchorPool:
         amen_items: List[Tuple[int, Optional[str], float]] = []
         for k in ("supermarket", "shop", "cafe", "restaurant", "shaded_plaza"):
             for p in self.infill_pois_by_kind.get(k, ()):
-                amen_items.append((int(p["node_id"]), str(p["id"]), 1.0))
+                amen_items.append((int(p["node_id"]), str(p["id"]), max(1.0, float(p.get("capacity", 50)) / 50.0)))
         self._infill_amenity_anchors, self._infill_amenity_cumw = _build_weighted(amen_items)
 
         # Pre-cache fast node lookup pools for 40k agent generation speed
         self._poi_pool_cache: Dict[Tuple[Tuple[str, ...], Optional[str], bool, bool], List[dict]] = {}
-        self._zone_node_pool_cache: Dict[Tuple[str, Tuple[str, ...], bool, bool], List[Tuple[int, Optional[str]]]] = {}
+        self._zone_node_pool_cache: Dict[Tuple[str, Tuple[str, ...], bool, bool, Optional[str]], Tuple[List[Tuple[int, Optional[str]]], Optional[List[float]]]] = {}
 
     @staticmethod
     def _sample_weighted(
@@ -680,42 +1206,84 @@ class _AnchorPool:
         categories: Sequence[str] = (),
         prefer_base: bool = True,
         only_infill: bool = False,
+        weight_field: Optional[str] = None,
     ) -> Tuple[int, Optional[str]]:
-        key = (zone, tuple(categories), prefer_base, only_infill)
-        pool = self._zone_node_pool_cache.get(key)
-        if pool is None:
-            pool = []
+        eff_wf = weight_field if self.has_qgis_occupancy else None
+        key = (zone, tuple(categories), prefer_base, only_infill, eff_wf)
+        cached = self._zone_node_pool_cache.get(key)
+        if cached is None:
+            pool: List[Tuple[int, Optional[str]]] = []
+            weights: List[float] = []
+
+            def _node_w(nid: int, b: Optional[dict] = None) -> float:
+                if eff_wf is None:
+                    return 1.0
+                if b is not None and float(b.get(eff_wf) or 0.0) > 0.0:
+                    return float(b[eff_wf])
+                if eff_wf == "est_residents":
+                    return max(1.0, self._node_res_weight.get(nid, 1.0))
+                if eff_wf == "est_jobs_visitors":
+                    return max(1.0, self._node_jobs_weight.get(nid, 1.0))
+                return 1.0
+
             if only_infill:
                 for cat in categories:
                     for p in self.infill_pois_by_kind.get(cat, ()):
-                        pool.append((int(p["node_id"]), str(p["id"])))
+                        nid = int(p["node_id"])
+                        pool.append((nid, str(p["id"])))
+                        weights.append(_node_w(nid, self._bldg_by_id.get(str(p.get("building_id") or ""))))
                 if not pool:
                     for cat in categories:
                         for b in self.infill_bldgs_by_cat.get(cat, ()):
-                            pool.append((int(b["node_id"]), None))
+                            nid = int(b["node_id"])
+                            pool.append((nid, None))
+                            weights.append(_node_w(nid, b))
                 if not pool:
                     for b in self.buildings:
                         if b.get("is_infill"):
-                            pool.append((int(b["node_id"]), None))
+                            nid = int(b["node_id"])
+                            pool.append((nid, None))
+                            weights.append(_node_w(nid, b))
             else:
                 if categories:
                     for k in categories:
                         items = (self.base_pois_by_kind.get(k, []) or self.pois_by_kind.get(k, [])) if prefer_base else self.pois_by_kind.get(k, [])
                         for p in items:
                             if p.get("zone") == zone:
-                                pool.append((int(p["node_id"]), str(p["id"])))
+                                nid = int(p["node_id"])
+                                pool.append((nid, str(p["id"])))
+                                weights.append(_node_w(nid, self._bldg_by_id.get(str(p.get("building_id") or ""))))
                 if not pool:
                     blist = (self.base_bldgs_by_zone.get(zone) if prefer_base else self.bldgs_by_zone.get(zone)) or self.bldgs_by_zone.get(zone, [])
                     if categories and blist:
                         cat_set = set(categories)
-                        pool = [(int(b["node_id"]), None) for b in blist if b.get("category") in cat_set]
+                        matched = [b for b in blist if b.get("category") in cat_set]
+                        pool = [(int(b["node_id"]), None) for b in matched]
+                        weights = [_node_w(int(b["node_id"]), b) for b in matched]
                     if not pool and blist:
                         pool = [(int(b["node_id"]), None) for b in blist]
+                        weights = [_node_w(int(b["node_id"]), b) for b in blist]
                 if not pool:
                     nlist = self.nodes_by_zone.get(zone, [])
                     pool = [(nid, None) for nid in nlist]
-            self._zone_node_pool_cache[key] = pool
+                    weights = [1.0] * len(pool)
+
+            cum_w: Optional[List[float]] = None
+            if eff_wf is not None and len(pool) > 1 and any(w != weights[0] for w in weights):
+                cum_w = []
+                acc = 0.0
+                for w in weights:
+                    acc += max(0.25, w)
+                    cum_w.append(acc)
+            cached = (pool, cum_w)
+            self._zone_node_pool_cache[key] = cached
+
+        pool, cum_w = cached
         if pool:
+            if cum_w is not None:
+                picked = self._sample_weighted(rng, pool, cum_w)
+                if picked is not None:
+                    return picked
             return pool[rng.randrange(len(pool))]
         return rng.randrange(len(self.nodes)), None
 
@@ -733,10 +1301,15 @@ class _AnchorPool:
 
         wx = self.graph.node_x_l[work_node]
         wy = self.graph.node_y_l[work_node]
+        has_inflow = any(float(p.get("daily_inflow") or 0.0) > 0.0 for p in portals)
         weights: List[float] = []
         tot = 0.0
         for p in portals:
-            base_w = max(0.05, float(p.get("weight", 1.0)))
+            if has_inflow:
+                raw_in = float(p.get("daily_inflow") or 0.0)
+                base_w = raw_in if raw_in > 0.0 else max(1.0, float(p.get("weight", 0.01)) * 100.0)
+            else:
+                base_w = max(0.05, float(p.get("weight", 1.0)))
             d = math.hypot(float(p["x"]) - wx, float(p["y"]) - wy)
             w = base_w / (0.65 + d / 1200.0)
             weights.append(w)
@@ -801,12 +1374,12 @@ def _resolve_origin_anchor(
         portal_id = str(portal["id"]) if portal is not None else None
         if rng.random() < 0.70:
             nid, pid = pools.pick_node_in_zone(
-                rng, "neighborhood_b", ("housing", "residential"), prefer_base=True
+                rng, "neighborhood_b", ("housing", "residential"), prefer_base=True, weight_field="est_residents"
             )
             return "neighborhood_b", nid, pid, portal_id
         if portal is not None:
             return "neighborhood_b", int(portal["node_id"]), None, portal_id
-        nid, pid = pools.pick_node_in_zone(rng, "neighborhood_b", prefer_base=True)
+        nid, pid = pools.pick_node_in_zone(rng, "neighborhood_b", prefer_base=True, weight_field="est_residents")
         return "neighborhood_b", nid, pid, None
 
     # district_live_work
@@ -816,11 +1389,11 @@ def _resolve_origin_anchor(
             nid, pid = picked
             return str(pools.graph.node_zone[nid]), nid, pid, None
         cats = ("dormitory", "mixed_use_highrise", "mixed_use_infill", "housing") if role == "bgu_student" else ("housing", "mixed_use_highrise", "mixed_use_infill", "residential", "dormitory")
-        nid, pid = pools.pick_node_in_zone(rng, "north_innovation_open", cats, only_infill=True)
+        nid, pid = pools.pick_node_in_zone(rng, "north_innovation_open", cats, only_infill=True, weight_field="est_residents")
         return str(pools.graph.node_zone[nid]), nid, pid, None
 
     nid, pid = pools.pick_node_in_zone(
-        rng, "bgu_campus", ("dormitory", "bgu_student_center", "campus_building"), prefer_base=True
+        rng, "bgu_campus", ("dormitory", "bgu_student_center", "campus_building"), prefer_base=True, weight_field="est_residents"
     )
     return "bgu_campus", nid, pid, None
 
@@ -844,20 +1417,20 @@ def _build_bgu_student(
     if pools.has_infill_campus and rng.random() < 0.30:
         picked_c = pools.pick_infill_campus(rng)
         work_node, work_poi = picked_c if picked_c is not None else pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True
+            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     else:
         work_node, work_poi = pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True
+            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     if pools.has_infill_campus and rng.random() < 0.34:
         picked_c2 = pools.pick_infill_campus(rng)
         work_node2, work_poi2 = picked_c2 if picked_c2 is not None else pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True
+            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     else:
         work_node2, work_poi2 = pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True
+            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
         rng, pools, origin_bucket, "bgu_student", work_node
@@ -1074,11 +1647,11 @@ def _build_bgu_faculty(
     if pools.has_infill_campus and rng.random() < 0.34:
         picked_c = pools.pick_infill_campus(rng)
         work_node, work_poi = picked_c if picked_c is not None else pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True
+            rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     else:
         work_node, work_poi = pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True
+            rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
         rng, pools, origin_bucket, "bgu_faculty", work_node
@@ -1278,11 +1851,11 @@ def _build_gavyam_worker(
             work_node, work_poi = picked_off
         else:
             work_node, work_poi = pools.pick_node_in_zone(
-                rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True
+                rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True, weight_field="est_jobs_visitors"
             )
     else:
         work_node, work_poi = pools.pick_node_in_zone(
-            rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True
+            rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
         rng, pools, origin_bucket, "gavyam_worker", work_node
@@ -1486,7 +2059,7 @@ def _build_soroka_staff(
     pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
 ) -> AgentSpec:
     work_node, work_poi = pools.pick_node_in_zone(
-        rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True
+        rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True, weight_field="est_jobs_visitors"
     )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
         rng, pools, origin_bucket, "soroka_staff", work_node
@@ -1722,7 +2295,7 @@ def _build_soroka_visitor(
     pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
 ) -> AgentSpec:
     hosp_node, hosp_poi = pools.pick_node_in_zone(
-        rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True
+        rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True, weight_field="est_jobs_visitors"
     )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
         rng, pools, origin_bucket, "soroka_visitor", hosp_node
@@ -2146,8 +2719,16 @@ def generate_population(
     seed: int = 42,
     pop_spec: Optional[dict] = None,
     visual_sample_size: Optional[int] = 4000,
+    use_qgis_density: bool = False,
+    qgis_pop_path: Optional[Path | str] = None,
 ) -> Tuple[List[AgentSpec], int, Dict[str, int]]:
     """Generate full real-scale CRN population + stratified visual cohort boundary.
+
+    When buildings carry QGIS occupancy fields (`est_residents`, `est_jobs_visitors`),
+    building/node selection weights anchors proportionally to QGIS occupancy automatically.
+    When `use_qgis_density=True`, archetype totals and live-work shares also scale
+    directly with the QGIS building density summary (`population_from_qgis.json` or
+    `world["meta"]["qgis_population_summary"]`).
 
     Returns:
         (agents, n_visual, baseline_origin_counts)
@@ -2157,12 +2738,52 @@ def generate_population(
     pools = _AnchorPool(world, graph)
     is_mixed_use = pools.has_infill_housing or (graph.scenario_id == "connected_mixed_use")
 
+    effective_spec = pop_spec
+    portal_adjusted = False
+    sim_params_loaded = False
+    if use_qgis_density:
+        effective_spec, _qgis_info = apply_qgis_density_to_pop_spec(
+            pop_spec=pop_spec,
+            world=world,
+            scenario_id=graph.scenario_id,
+            qgis_pop_path=qgis_pop_path,
+        )
+        portal_adjusted = bool((_qgis_info or {}).get("portals_scaled"))
+        sim_params_loaded = bool((_qgis_info or {}).get("sim_params_loaded"))
+    else:
+        orig_ref_totals = (
+            ((pop_spec or {}).get("origin_matrix_by_scenario") or {}).get(graph.scenario_id, {}).get("totals_by_origin")
+        )
+        merged_spec, q_sp = merge_qgis_sim_params_into_pop_spec(
+            pop_spec=pop_spec,
+            world=world,
+            scenario_id=graph.scenario_id,
+            qgis_pop_path=qgis_pop_path,
+        )
+        if q_sp is not None:
+            effective_spec = merged_spec
+            sim_params_loaded = True
+        # Also honor edited QGIS portal inflows whenever they diverge from baseline population_spec
+        if effective_spec is not None:
+            portal_sum = load_qgis_portal_summary(world, graph.scenario_id, qgis_pop_path)
+            if portal_sum is not None:
+                cand_spec = json.loads(json.dumps(effective_spec))
+                if _apply_portal_inflow_scaling_to_matrix(
+                    cand_spec,
+                    graph.scenario_id,
+                    portal_sum,
+                    only_if_changed=True,
+                    reference_totals=orig_ref_totals,
+                ):
+                    effective_spec = cand_spec
+                    portal_adjusted = True
+
     pop_override = base_population
     if infill_bonus and is_mixed_use and pop_override is not None:
         pop_override = int(pop_override) + int(infill_bonus)
 
     paired, n_vis = build_paired_assignments(
-        pop_spec=pop_spec,
+        pop_spec=effective_spec,
         population_override=pop_override,
         visual_sample_size=visual_sample_size,
         seed=seed,
@@ -2171,9 +2792,37 @@ def generate_population(
     baseline_origin_counts: Dict[str, int] = {ob: 0 for ob in ORIGIN_BUCKETS}
     specs: List[AgentSpec] = []
 
+    # If QGIS sim_origin_matrix, density, or portal edits adjusted open_boulevard's own origin matrix,
+    # respect that exact scenario matrix cleanly (baseline and connected_mixed_use are already paired directly).
+    use_s2_qgis_origins = (
+        graph.scenario_id == "open_boulevard"
+        and (portal_adjusted or sim_params_loaded or (use_qgis_density and pools.has_infill_housing))
+        and effective_spec is not None
+        and isinstance((effective_spec.get("origin_matrix_by_scenario") or {}).get("open_boulevard"), dict)
+    )
+    s2_qgis_origin_seq: Optional[List[str]] = None
+    if use_s2_qgis_origins and effective_spec is not None:
+        # Rebuild exact per-role origin assignments for open_boulevard matching paired roles
+        role_queues: Dict[str, List[str]] = {}
+        role_totals = defaultdict(int)
+        for role, _, _, _ in paired:
+            role_totals[role] += 1
+        for role, tot in role_totals.items():
+            oc = _extract_origin_counts_for_role(role, tot, "open_boulevard", effective_spec)
+            q: List[str] = []
+            for ob in ORIGIN_BUCKETS:
+                q.extend([ob] * oc[ob])
+            qrng = random.Random(seed * 733 + ROLE_TO_IDX[role] * 19)
+            qrng.shuffle(q)
+            role_queues[role] = q
+        s2_qgis_origin_seq = [role_queues[role].pop() for role, _, _, _ in paired]
+
     for pid, (role, base_orig, s3_orig, featured) in enumerate(paired):
         baseline_origin_counts[base_orig] += 1
-        origin_bucket = s3_orig if is_mixed_use else base_orig
+        if s2_qgis_origin_seq is not None:
+            origin_bucket = s2_qgis_origin_seq[pid]
+        else:
+            origin_bucket = s3_orig if is_mixed_use else base_orig
         rng = random.Random(seed * 100003 + pid)
         if role == "bgu_student":
             specs.append(_build_bgu_student(pid, rng, pools, origin_bucket, featured))

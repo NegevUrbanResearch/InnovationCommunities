@@ -6,7 +6,7 @@ Innovation Communities simulates a weekday in Beer-Sheva’s Innovation District
 
 ## The district and the three scenarios
 
-The world builder starts from a saved OpenStreetMap extract. It turns streets, footpaths, crossings, and bridges into a pedestrian network, then attaches buildings, venues, and district entry points to it. Each link has a length, width, and estimated shade. Gates and crossings can add waiting time. The three scenarios change which links are available and what a pedestrian can reach from them. [World builder](simulation/scripts/build_world.py)
+All spatial and population inputs live in an editable QGIS GeoPackage (`simulation/data/qgis/street_networks.gpkg`, opened in QGIS via `simulation/data/qgis/beer_sheva_street_networks.qgs`). The sync script turns streets, footpaths, crossings, and bridges into a pedestrian network, then attaches buildings, venues, trees, and district entry points to it. Each link has a length, width, and estimated shade; gates and crossings can add waiting time. The three scenarios change which links are available and what a pedestrian can reach from them. [QGIS sync](simulation/scripts/sync_from_qgis.py) · [QGIS data guide](simulation/data/qgis/README.md)
 
 | Scenario | What it models |
 | --- | --- |

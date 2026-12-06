@@ -212,26 +212,79 @@ _CAMPUS_TO_ORIG_GROUP: dict[str, str] = {
 }
 
 
+_ZONE_TO_CAMPUS_MAP: dict[str, str] = {
+    "bgu_campus": "bgu_main",
+    "soroka_hospital": "soroka",
+    "gavyam_tech": "gavyam",
+    "ben_gurion_blvd": "promenade",
+    "train_station": "train_hub",
+    "neighborhood_b": "neighb_bd",
+}
+
+_ZONE_PRECEDENCE: tuple[str, ...] = (
+    "ben_gurion_blvd",
+    "train_station",
+    "bgu_campus",
+    "soroka_hospital",
+    "gavyam_tech",
+    "north_innovation_open",
+    "neighborhood_b",
+)
+
+
+def _point_in_zone_poly(x: float, y: float, poly: list[Any]) -> bool:
+    n = len(poly)
+    if n < 3:
+        return False
+    inside = False
+    j = n - 1
+    for i in range(n):
+        xi, yi = float(poly[i][0]), float(poly[i][1])
+        xj, yj = float(poly[j][0]), float(poly[j][1])
+        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / ((yj - yi) + 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
 def resolve_campus_area(
     zone: str,
     x: float | None = None,
     y: float | None = None,
     is_infill: bool = False,
+    zones: dict[str, dict[str, Any]] | None = None,
 ) -> str:
-    """Map a world zone + optional (x, y) meters to its exact Beer Sheva campus/precinct."""
+    """Map a world zone + optional (x, y) meters (and optional QGIS `world['zones']`) to its campus/precinct."""
+    # Prefer QGIS polygon-based `campus_precinct` lookup when `zones` and coordinates are provided
+    if zones and x is not None and y is not None:
+        xv = float(x)
+        yv = float(y)
+        ordered_zids = [zid for zid in _ZONE_PRECEDENCE if zid in zones] + [
+            zid for zid in zones if zid not in _ZONE_PRECEDENCE and zid != "innovation_district_boundary"
+        ]
+        for zid in ordered_zids:
+            zobj = zones.get(zid) or {}
+            precinct = str(zobj.get("campus_precinct") or "").strip()
+            if precinct == "district_boundary":
+                continue
+            bb = zobj.get("bbox")
+            poly = zobj.get("polygon")
+            if not poly or len(poly) < 3:
+                continue
+            if bb and len(bb) == 4 and not (float(bb[0]) <= xv <= float(bb[2]) and float(bb[1]) <= yv <= float(bb[3])):
+                continue
+            if _point_in_zone_poly(xv, yv, poly):
+                if precinct in CAMPUS_AREAS:
+                    return precinct
+                eff_z = precinct or zid
+                if eff_z in _ZONE_TO_CAMPUS_MAP:
+                    return _ZONE_TO_CAMPUS_MAP[eff_z]
+                if eff_z == "north_innovation_open":
+                    return "north_res" if xv >= 1340.0 else "bgu_north"
+
     z = str(zone or "district_surround")
-    if z == "bgu_campus":
-        return "bgu_main"
-    if z == "soroka_hospital":
-        return "soroka"
-    if z == "gavyam_tech":
-        return "gavyam"
-    if z == "ben_gurion_blvd":
-        return "promenade"
-    if z == "train_station":
-        return "train_hub"
-    if z == "neighborhood_b":
-        return "neighb_bd"
+    if z in _ZONE_TO_CAMPUS_MAP:
+        return _ZONE_TO_CAMPUS_MAP[z]
     if z == "north_innovation_open":
         if x is not None and float(x) >= 1340.0:
             return "north_res"

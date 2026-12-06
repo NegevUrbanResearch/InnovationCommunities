@@ -51,16 +51,7 @@ export function createOverlayController({ canvas, bundle, state, scene, agentCar
   const bar = document.getElementById('scale-bar');
   const arrow = document.getElementById('north-arrow');
   const overviewIds = new Set(['lm_bgu_campus', 'lm_soroka', 'lm_train_station','lm_s3_north_hub']);
-  const landmarkLists = bundle.scenarios.map((scenario, index) => {
-    const campus = scene.city.scenarioGroups[index]?.campus;
-    const landmarks = scenario.landmarks || [];
-    if (!campus) return landmarks;
-    return [
-      {id:'lm_s3_north_hub', label:'North Campus', x:1006, y:1342},
-      {id:'lm_forum', label:'Forum', x:campus.forum[0], y:campus.forum[1]},
-      ...landmarks.filter(lm => lm.id !== 'lm_s3_north_hub'),
-    ];
-  });
+  const landmarkLists = bundle.scenarios.map((scenario) => scenario.landmarks || []);
   let lastDrawnPois = [];
   let lastWirePt = null;
 

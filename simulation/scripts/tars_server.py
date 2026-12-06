@@ -2,7 +2,7 @@
 """Standalone H2O-Lightning-4B server manager for TARS GPU 1 (no GAMA Docker).
 
 Safety guarantees:
-- Tracks ONLY its own processes via `/tmp/innovation_communities_h2o_pids.json`.
+- Tracks ONLY its own processes via `/tmp/innovation_communities_h2o_pids_<uid>.json`.
 - Verifies `/proc/<pid>/cmdline` markers before sending any signal on `stop`.
 - Never touches `runtime/pids.json` or other users' GPU processes.
 - Verifies GPU 1 free memory (>= 10,500 MiB) and port availability before starting.
@@ -27,8 +27,10 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 PROJECT = SIM_DIR.parent
 DEFAULT_RUNTIME = PROJECT / ".runtime/h2o-lightning-4b"
 DEFAULT_MODEL_NAME = "h2oai/h2o-lightning-4b"
-PID_FILE = Path("/tmp/innovation_communities_h2o_pids.json")
-LOG_DIR = Path("/tmp/innovation_communities_h2o_logs")
+# Per-user paths: /tmp is shared on TARS, and another user's files there are not writable.
+_USER_TAG = str(os.getuid())
+PID_FILE = Path(f"/tmp/innovation_communities_h2o_pids_{_USER_TAG}.json")
+LOG_DIR = Path(f"/tmp/innovation_communities_h2o_logs_{_USER_TAG}")
 
 
 def _query_gpu_memory(gpu_id: int) -> dict[str, int]:

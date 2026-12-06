@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync the InnovationCommunities simulation pipeline to TARS, run on GPU 1, and pull recordings."""
+"""Sync the InnovationCommunities simulation pipeline to TARS, run on the selected GPU, and pull recordings."""
 
 from __future__ import annotations
 
@@ -51,6 +51,9 @@ def sync_to_tars(target: str, remote_sim_dir: str) -> None:
         "--exclude", ".env*",
         "--exclude", "/data/runs/",
         "--exclude", "/data/runs-mock/",
+        "--exclude", "/data/runs-live/",
+        "--exclude", "*.qgs~",
+        "--exclude", "*_attachments.zip",
         "--exclude", "__pycache__/",
         "--exclude", "*.pyc",
         "--exclude", ".DS_Store",
@@ -60,11 +63,11 @@ def sync_to_tars(target: str, remote_sim_dir: str) -> None:
     _run_cmd(cmd)
 
 
-def pull_run_from_tars(target: str, remote_sim_dir: str, scenario: str) -> None:
-    """Pull back simulation/data/runs/<scenario>/ (summary.json, replay_data.json.gz, calls.jsonl)."""
-    local_dir = SIM_DIR / "data" / "runs" / scenario
+def pull_run_from_tars(target: str, remote_sim_dir: str, scenario: str, local_out: str = "data/runs") -> None:
+    """Pull back <remote simulation>/<local_out>/<scenario>/ into simulation/<local_out>/<scenario>/."""
+    local_dir = SIM_DIR / local_out / scenario
     local_dir.mkdir(parents=True, exist_ok=True)
-    remote_dir = f"{remote_sim_dir}/data/runs/{scenario}/"
+    remote_dir = f"{remote_sim_dir}/{local_out}/{scenario}/"
     cmd = [
         "rsync",
         "-az",
@@ -76,7 +79,7 @@ def pull_run_from_tars(target: str, remote_sim_dir: str, scenario: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Sync InnovationCommunities simulation to TARS, run live H2O-Lightning-4B on GPU 1, and pull results."
+        description="Sync InnovationCommunities simulation to TARS, run live H2O-Lightning-4B on the selected GPU (--gpu, default 1), and pull results."
     )
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument(
@@ -135,7 +138,35 @@ def main() -> int:
     parser.add_argument(
         "--probe-only",
         action="store_true",
-        help="Only start H2O on GPU 1, run decisions.py live 6-template probe, and stop.",
+        help="Only start H2O on the selected GPU (--gpu, default 1), run decisions.py live 6-template probe, and stop.",
+    )
+    parser.add_argument(
+        "--local-out",
+        default="data/runs",
+        help="Local folder (relative to simulation/) to pull results into, e.g. data/runs-live "
+        "to keep the demo runs in data/runs untouched (default: data/runs).",
+    )
+    parser.add_argument(
+        "--gpu",
+        type=int,
+        default=int(os.environ.get("TARS_GPU", "1")),
+        help="TARS GPU index for the H2O server (default: 1, or TARS_GPU).",
+    )
+    parser.add_argument(
+        "--sync-qgis",
+        action="store_true",
+        help="Rebuild simulation/data world JSONs, context, and population_from_qgis.json from QGIS GeoPackage locally before syncing to TARS.",
+    )
+    parser.add_argument(
+        "--gpkg",
+        type=Path,
+        default=SIM_DIR / "data" / "qgis" / "street_networks.gpkg",
+        help="Path to QGIS GeoPackage when --sync-qgis is enabled.",
+    )
+    parser.add_argument(
+        "--use-qgis-density",
+        action="store_true",
+        help="Forward --use-qgis-density to simulate.py on TARS.",
     )
     parser.add_argument(
         "--extra-sim-args",
@@ -156,6 +187,39 @@ def main() -> int:
 
     t_total = time.perf_counter()
 
+    scenarios = [s.strip() for s in args.scenarios.split(",") if s.strip()]
+    missing_worlds = [
+        sc for sc in scenarios if not (SIM_DIR / "data" / f"world_{sc}.json").exists()
+    ]
+    need_qgis_sync = args.sync_qgis or (
+        not args.setup_only
+        and not args.probe_only
+        and bool(missing_worlds)
+        and args.gpkg.exists()
+    )
+    if need_qgis_sync:
+        if args.sync_qgis:
+            print("=== Step 0: Syncing worlds & population density from QGIS GeoPackage ===", flush=True)
+        else:
+            print(
+                f"=== Step 0: Missing local world JSON(s) {missing_worlds}; auto-syncing from QGIS GeoPackage ===",
+                flush=True,
+            )
+        sync_script = SIM_DIR / "scripts" / "sync_from_qgis.py"
+        _run_cmd(
+            [
+                sys.executable,
+                str(sync_script),
+                "--gpkg",
+                str(args.gpkg),
+                "--out-dir",
+                str(SIM_DIR / "data"),
+                "--scenarios",
+                args.scenarios,
+                "--verify",
+            ]
+        )
+
     if not args.skip_sync:
         print("=== Step 1: Syncing InnovationCommunities/simulation to TARS ===", flush=True)
         sync_to_tars(target, remote_sim_dir)
@@ -165,21 +229,20 @@ def main() -> int:
         _ssh(target, f"python3 {setup} --runtime {shlex.quote(runtime)}")
         return 0
 
-    print("=== Step 2: Starting H2O-Lightning-4B on TARS GPU 1 ===", flush=True)
+    print(f"=== Step 2: Starting H2O-Lightning-4B on TARS GPU {args.gpu} ===", flush=True)
     server_started = False
     try:
-        _ssh(target, f"{remote_py} {remote_server_script} start --runtime {shlex.quote(runtime)}")
+        _ssh(target, f"{remote_py} {remote_server_script} start --runtime {shlex.quote(runtime)} --gpu {args.gpu}")
         server_started = True
 
         if args.probe_only:
-            print("=== Step 3: Running live 6-template H2O probe on TARS GPU 1 ===", flush=True)
+            print(f"=== Step 3: Running live 6-template H2O probe on TARS GPU {args.gpu} ===", flush=True)
             probe_script = shlex.quote(f"{remote_sim_dir}/scripts/decisions.py")
             _ssh(
                 target,
                 f"{remote_py} {probe_script} --engine h2o --endpoint {shlex.quote(args.endpoint)}",
             )
         else:
-            scenarios = [s.strip() for s in args.scenarios.split(",") if s.strip()]
             sim_script = shlex.quote(f"{remote_sim_dir}/scripts/simulate.py")
             for scenario in scenarios:
                 print(
@@ -198,6 +261,8 @@ def main() -> int:
                     shlex.quote(args.endpoint),
                     "--seed",
                     str(args.seed),
+                    "--out-dir",
+                    shlex.quote(f"{remote_sim_dir}/{args.local_out}"),
                 ]
                 if args.population is not None:
                     sim_parts.extend(["--population", str(args.population)])
@@ -213,6 +278,8 @@ def main() -> int:
                     sim_parts.extend(["--visual-sample", str(args.visual_sample)])
                 if args.infill_bonus is not None:
                     sim_parts.extend(["--infill-bonus", str(args.infill_bonus)])
+                if args.use_qgis_density:
+                    sim_parts.append("--use-qgis-density")
                 if args.extra_sim_args.strip():
                     sim_parts.append(args.extra_sim_args.strip())
 
@@ -221,7 +288,7 @@ def main() -> int:
                     f"--- {scenario} finished on TARS in {time.perf_counter() - t_sc:.1f}s. Pulling outputs... ---",
                     flush=True,
                 )
-                pull_run_from_tars(target, remote_sim_dir, scenario)
+                pull_run_from_tars(target, remote_sim_dir, scenario, args.local_out)
 
         print(
             f"=== All TARS tasks completed in {time.perf_counter() - t_total:.1f}s ===",
@@ -229,15 +296,15 @@ def main() -> int:
         )
         return 0
     finally:
-        print("=== Final Step: Stopping H2O-Lightning-4B & verifying GPU 1 cleanup ===", flush=True)
+        print(f"=== Final Step: Stopping H2O-Lightning-4B & verifying GPU {args.gpu} cleanup ===", flush=True)
         try:
-            _ssh(target, f"{remote_py} {remote_server_script} stop", check=False)
+            _ssh(target, f"{remote_py} {remote_server_script} stop --gpu {args.gpu}", check=False)
         except Exception as exc:
             print(f"WARNING: stop command raised {exc}", file=sys.stderr, flush=True)
         if server_started:
             _ssh(
                 target,
-                "nvidia-smi --id=1 --query-gpu=index,memory.free,memory.used,memory.total --format=csv",
+                f"nvidia-smi --id={args.gpu} --query-gpu=index,memory.free,memory.used,memory.total --format=csv",
                 check=False,
             )
 

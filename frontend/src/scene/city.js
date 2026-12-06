@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import {northCampusDesign} from './northCampus.js';
 import {applyAerialMaterial, sampleCanopy} from './districtAerial.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -1477,12 +1476,10 @@ export class CityBuilder {
         railGroup
       );
 
-      // 1. Extra S3 infill buildings & 10-15 story high-rises
-      const campus = northCampusDesign(sc, this.bundle.base.building_categories);
-      const recordedBuildings = sc.extra_buildings || [];
-      const displayBuildings = campus
-        ? [...recordedBuildings.filter(b => !campus.inside(b[5], b[6])), ...campus.buildings]
-        : recordedBuildings;
+      // 1. Extra S3 infill buildings & 10-15 story high-rises (1:1 from QGIS-synced bundle)
+      const z1Site = (sc.interventions || []).find((iv) => iv.id === 'int_infill_Z1_bgu_north_quarter');
+      const z1Poly = z1Site?.geometry?.length >= 3 ? z1Site.geometry : null;
+      const displayBuildings = sc.extra_buildings || [];
       this._buildBuildingBatch(displayBuildings, infillBuildingsGroup, true);
 
       // 2. Street Network Ribbons
@@ -1505,8 +1502,6 @@ export class CityBuilder {
         const isBridge = Boolean(flags & 8) || kind === 'bridge';
         const isNew = Boolean(flags & 16);
 
-        // Keep recorded trajectories intact; replace only the old speculative street mesh.
-        if (campus && isNew && !isBridge && ptsRaw.some(p => campus.inside(...p))) continue;
         const ptsXZ = ptsRaw.map((p) => this._simToXZ(p));
 
         if (isBridge) {
@@ -1518,11 +1513,6 @@ export class CityBuilder {
         } else {
           pathItems.push({ pts: ptsXZ, width: Math.max(1.8, Math.min(3.5, widthM * 0.7)) });
         }
-      }
-
-      for (const path of campus?.paths || []) {
-        const pts = path.points.map(p => this._simToXZ(p));
-        (path.width > 8 ? promItems : pathItems).push({pts, width: path.width});
       }
       const roadGeo = buildPolylineRibbons(roadItems, 0.16, 4.8);
       if (roadGeo) {
@@ -1582,12 +1572,12 @@ export class CityBuilder {
       }
 
       // 3. Interventions: Promenade, Shaded Plazas, Pocket Parks & Rail Bridges
-      const promPolys = (campus?.plazas || []).map(p => p.map(pt => this._simToXZ(pt)));
+      const promPolys = [];
       const parkPolys = [];
       const railCrossingLines = [];
 
       for (const iv of sc.interventions || []) {
-        if (!iv.geometry?.length || (campus && iv.id?.startsWith('int_plaza_Z1_'))) continue;
+        if (!iv.geometry?.length) continue;
         if (iv.id?.startsWith('int_park_pocket_')) {
           if (iv.geometry.length >= 3) {
             parkPolys.push(iv.geometry.map((p) => this._simToXZ(p)));
@@ -1763,12 +1753,12 @@ export class CityBuilder {
       }
       this.bridgeSegments.push(segList);
 
-      // 6. Sculpted Instanced 3D Shade Trees
+      // 6. Sculpted Instanced 3D Shade Trees (1:1 from QGIS planned_trees via bundle)
       const anchors = sc.tree_anchors || [];
-      this._buildTrees(treesGroup, campus ? [...anchors.filter(t => !campus.inside(t[0],t[1])), ...campus.trees] : anchors, treeKinds, sIdx);
+      this._buildTrees(treesGroup, anchors, treeKinds, sIdx);
 
       this.scenarioGroups.push({
-        campus,
+        z1Poly,
         root: scRoot,
         infillBuildingsGroup,
         treesGroup,
@@ -1896,17 +1886,27 @@ export class CityBuilder {
     this.lanternMaterials.push({ mat: lanternMat, mesh: lanternInst });
   }
 
+  _pointInPoly(poly, x, y) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const ax = poly[i][0], ay = poly[i][1];
+      const bx = poly[j][0], by = poly[j][1];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    }
+    return inside;
+  }
+
   addPhotoCanopy(image) {
     const canopy = sampleCanopy(image, this.bundle);
-    const campus = this.scenarioGroups.find(group => group.campus)?.campus;
-    if (campus) {
-      const inside = canopy.filter(t => campus.inside(t[0],t[1]));
+    const z1Poly = this.scenarioGroups.find(group => group.z1Poly)?.z1Poly || null;
+    if (z1Poly) {
+      const inside = canopy.filter(t => this._pointInPoly(z1Poly, t[0], t[1]));
       this.originalCampusTrees = new THREE.Group();
       this.photoTrees.add(this.originalCampusTrees);
       this._buildTrees(this.originalCampusTrees, inside, ['olive'], 0);
-      this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].campus;
+      this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].z1Poly;
     }
-    this._buildTrees(this.photoTrees, campus ? canopy.filter(t => !campus.inside(t[0],t[1])) : canopy, ['olive'], 0);
+    this._buildTrees(this.photoTrees, z1Poly ? canopy.filter(t => !this._pointInPoly(z1Poly, t[0], t[1])) : canopy, ['olive'], 0);
     this.photoTrees.visible = this.layerVis.trees;
   }
 
@@ -2049,7 +2049,7 @@ export class CityBuilder {
 
   _applyLayerVisibility() {
     this.photoTrees.visible = this.layerVis.trees;
-    if (this.originalCampusTrees) this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].campus;
+    if (this.originalCampusTrees) this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].z1Poly;
     this.baseBuildingsGroup.visible = this.layerVis.buildings;
     this.surroundingGroup.visible = this.layerVis.buildings && this.layerVis.surroundingBuildings;
     this.boundaryGroup.visible = this.layerVis.districtBoundary;

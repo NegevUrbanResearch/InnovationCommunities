@@ -26,6 +26,10 @@ import argparse
 import gzip
 import json
 import math
+import sqlite3
+import struct
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -96,6 +100,68 @@ ARCH_INDEX = {a["id"]: i for i, a in enumerate(ARCHETYPE_DEFS_V7)}
 ORIGIN_INDEX = {o["id"]: i for i, o in enumerate(ORIGIN_DEFS_V7)}
 
 TREE_KINDS = ["acacia", "olive", "ficus", "palm"]
+TREE_KIND_INDEX = {k: i for i, k in enumerate(TREE_KINDS)}
+SCENARIO_ACTIVE_COL = {
+    "baseline": "s1_active",
+    "open_boulevard": "s2_active",
+    "connected_mixed_use": "s3_active",
+}
+
+
+def load_planned_trees_from_gpkg(
+    gpkg_path: Path | None,
+    sc_id: str,
+    meta: dict[str, Any],
+) -> list[list[Any]] | None:
+    """Load planned 3D shade trees directly from QGIS `planned_trees` table (pure stdlib).
+
+    Returns list of `[x, y, radius_m, height_m, kind_idx]` or `None` if table/file is absent.
+    """
+    if gpkg_path is None or not gpkg_path.exists():
+        return None
+    active_col = SCENARIO_ACTIVE_COL.get(sc_id, "s1_active")
+    proj = meta.get("projection") or meta
+    lon0 = float(proj["lon0"])
+    lat0 = float(proj["lat0"])
+    m_lon = float(proj["meters_per_deg_lon"])
+    m_lat = float(proj["meters_per_deg_lat"])
+
+    conn = sqlite3.connect(str(gpkg_path))
+    try:
+        has_tbl = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='planned_trees'"
+        ).fetchone()
+        if not has_tbl:
+            return None
+        cur = conn.execute(
+            f"SELECT geom, tree_kind, canopy_radius_m, height_m, {active_col}, active FROM planned_trees"
+        )
+        trees: list[list[Any]] = []
+        env_sizes = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
+        for blob, tkind, rad, hm, sc_act, act in cur.fetchall():
+            if not act or not sc_act or not blob:
+                continue
+            if isinstance(blob, memoryview):
+                blob = blob.tobytes()
+            offset = 8 + env_sizes.get((blob[3] >> 1) & 0x07, 0) if blob[:2] == b"GP" else 0
+            if offset + 21 > len(blob):
+                continue
+            endian = "<" if blob[offset] == 1 else ">"
+            (raw_type,) = struct.unpack_from(f"{endian}I", blob, offset + 1)
+            has_srid = bool(raw_type & 0x20000000)
+            coord_off = offset + 5 + (4 if has_srid else 0)
+            if coord_off + 16 > len(blob):
+                continue
+            lon, lat = struct.unpack_from(f"{endian}2d", blob, coord_off)
+            x = round((lon - lon0) * m_lon, 1)
+            y = round((lat - lat0) * m_lat, 1)
+            r_m = round(max(1.5, float(rad if rad is not None else 3.5)), 1)
+            h_m = round(max(3.0, float(hm if hm is not None else 6.8)), 1)
+            k_idx = TREE_KIND_INDEX.get(str(tkind or "acacia").strip().lower(), 0)
+            trees.append([x, y, r_m, h_m, k_idx])
+        return trees
+    finally:
+        conn.close()
 
 SEASONS_DEF: dict[str, dict[str, Any]] = {
     "summer": {
@@ -1029,14 +1095,81 @@ def compute_camera_presets_v5(world_s3: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _ensure_synced_from_qgis(data_dir: Path, gpkg_path: Path | None) -> None:
+    """Auto-sync derived world_*.json and context_surroundings.json from QGIS if missing."""
+    required = [data_dir / f"world_{sc_id}.json" for sc_id, _, _, _ in SCENARIO_ORDER]
+    required.append(data_dir / "context_surroundings.json")
+    missing = [p for p in required if not p.exists()]
+    if not missing:
+        return
+
+    repo_root = Path(__file__).resolve().parents[2]
+    sync_script = repo_root / "simulation" / "scripts" / "sync_from_qgis.py"
+    effective_gpkg = gpkg_path
+    if effective_gpkg is None or not effective_gpkg.exists():
+        for cand in (
+            data_dir / "qgis" / "street_networks.gpkg",
+            repo_root / "simulation" / "data" / "qgis" / "street_networks.gpkg",
+        ):
+            if cand.exists():
+                effective_gpkg = cand
+                break
+    if effective_gpkg is None or not effective_gpkg.exists() or not sync_script.exists():
+        return
+
+    print(
+        f"[export_app_data] Missing {[p.name for p in missing]} in {data_dir}; "
+        f"auto-syncing from {effective_gpkg}...",
+        flush=True,
+    )
+    sim_scripts_dir = str(sync_script.parent)
+    try:
+        if sim_scripts_dir not in sys.path:
+            sys.path.insert(0, sim_scripts_dir)
+        from sync_from_qgis import sync_from_qgis
+
+        sync_from_qgis(
+            gpkg_path=effective_gpkg,
+            out_dir=data_dir,
+            ref_dir=None,
+            scenarios=[sc_id for sc_id, _, _, _ in SCENARIO_ORDER],
+            skip_context=False,
+            verify=False,
+            verbose=False,
+        )
+        return
+    except ImportError:
+        pass
+
+    venv_py = repo_root / ".venv" / "bin" / "python"
+    py_exe = str(venv_py) if venv_py.exists() else sys.executable
+    subprocess.run(
+        [
+            py_exe,
+            str(sync_script),
+            "--gpkg",
+            str(effective_gpkg),
+            "--out-dir",
+            str(data_dir),
+            "--quiet",
+        ],
+        check=True,
+    )
+
+
 def build_v6_bundle(
     data_dir: Path,
     runs_dir: Path,
+    gpkg_path: Path | None = None,
     frame_stride: int = 1,
     max_raw_calls: int = 24,
     max_sparks: int = 6000,
     max_timeline_decisions: int = 1800,
 ) -> dict[str, Any]:
+    if gpkg_path is None:
+        cand_gpkg = data_dir / "qgis" / "street_networks.gpkg"
+        gpkg_path = cand_gpkg if cand_gpkg.exists() else None
+    _ensure_synced_from_qgis(data_dir, gpkg_path)
     worlds: dict[str, dict[str, Any]] = {}
     for sc_id, _, _, _ in SCENARIO_ORDER:
         wpath = data_dir / f"world_{sc_id}.json"
@@ -1195,7 +1328,8 @@ def build_v6_bundle(
                 "geometry": geom_pts,
             })
 
-        tree_anchors = generate_tree_anchors(world, sc_id)
+        qgis_trees = load_planned_trees_from_gpkg(gpkg_path, sc_id, wmeta)
+        tree_anchors = qgis_trees if qgis_trees is not None else generate_tree_anchors(world, sc_id)
 
         landmarks_out = [
             {
@@ -1470,6 +1604,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Export V6 Three.js + Takram Atmosphere app data bundle")
     parser.add_argument("--data-dir", type=Path, default=sim_data_dir)
     parser.add_argument("--runs-dir", type=Path, default=sim_data_dir / "runs")
+    parser.add_argument("--gpkg", type=Path, default=sim_data_dir / "qgis" / "street_networks.gpkg")
     parser.add_argument("--out", type=Path, default=frontend_dir / "public" / "data" / "bundle.json.gz")
     parser.add_argument("--frame-stride", type=int, default=1)
     parser.add_argument("--max-raw-calls", type=int, default=24)
@@ -1480,6 +1615,7 @@ def main() -> None:
     bundle = build_v6_bundle(
         args.data_dir,
         args.runs_dir,
+        gpkg_path=args.gpkg,
         frame_stride=args.frame_stride,
         max_raw_calls=args.max_raw_calls,
         max_sparks=args.max_sparks,

@@ -581,6 +581,8 @@ def run_scenario(
     step_s: int = 10,
     max_replay_events: int = 700,
     allow_fallback: bool = False,
+    use_qgis_density: bool = False,
+    qgis_pop_path: Optional[Path] = None,
     verbose: bool = True,
 ) -> dict:
     """Execute one full 24-hour real-scale scenario simulation and save all V4 outputs."""
@@ -598,6 +600,8 @@ def run_scenario(
         seed=seed,
         pop_spec=pop_spec,
         visual_sample_size=visual_sample_size,
+        use_qgis_density=use_qgis_density,
+        qgis_pop_path=qgis_pop_path,
     )
     N = len(agents)
     n_edges = graph.n_edges
@@ -778,8 +782,9 @@ def run_scenario(
         node_evening_counts[nid] = (dc, ec)
 
     is_campus_gated = _build_campus_barrier_checker(world)
+    world_zones = world.get("zones") or None
     node_campus: List[str] = [
-        resolve_campus_area(node_zone[nid], node_x_l[nid], node_y_l[nid])
+        resolve_campus_area(node_zone[nid], node_x_l[nid], node_y_l[nid], zones=world_zones)
         for nid in range(graph.n_nodes)
     ]
     poi_campus: Dict[str, str] = {
@@ -788,6 +793,7 @@ def run_scenario(
             float(p["x"]),
             float(p["y"]),
             is_infill=bool(p.get("is_infill", False)),
+            zones=world_zones,
         )
         for p in pois_list
     }
@@ -2302,13 +2308,48 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="store_true",
         help="Allow fallback heuristic if H2O endpoint errors (default: False).",
     )
+    parser.add_argument(
+        "--sync-qgis",
+        action="store_true",
+        help="Rebuild world_*.json, context_surroundings.json, and population_from_qgis.json from QGIS GeoPackage before simulating.",
+    )
+    parser.add_argument(
+        "--gpkg",
+        type=Path,
+        default=SIM_DIR / "data" / "qgis" / "street_networks.gpkg",
+        help="Path to QGIS GeoPackage when --sync-qgis is enabled.",
+    )
+    parser.add_argument(
+        "--use-qgis-density",
+        action="store_true",
+        help="Scale population totals and live-work shares from QGIS building occupancy (`population_from_qgis.json` / world meta).",
+    )
     args = parser.parse_args(argv)
 
     if FRAME_INTERVAL_S % args.step_s != 0:
         raise ValueError(f"--step-s ({args.step_s}) must evenly divide {FRAME_INTERVAL_S}")
 
-    pop_spec = load_population_spec(args.population_spec)
     scenarios = list(SCENARIO_IDS) if args.scenario == "all" else [args.scenario]
+
+    if args.sync_qgis:
+        from sync_from_qgis import sync_from_qgis
+
+        print(
+            f"[simulate] --sync-qgis enabled: syncing {scenarios} from {args.gpkg} -> {args.data_dir}",
+            flush=True,
+        )
+        sync_from_qgis(
+            gpkg_path=args.gpkg,
+            out_dir=args.data_dir,
+            ref_dir=None,
+            scenarios=scenarios,
+            skip_context=False,
+            verify=True,
+            verbose=True,
+        )
+
+    pop_spec = load_population_spec(args.population_spec)
+    qgis_pop_path = args.data_dir / "population_from_qgis.json"
     for sid in scenarios:
         world_path = args.data_dir / f"world_{sid}.json"
         if not world_path.exists():
@@ -2327,6 +2368,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             step_s=args.step_s,
             max_replay_events=args.max_replay_events,
             allow_fallback=args.allow_fallback,
+            use_qgis_density=args.use_qgis_density,
+            qgis_pop_path=qgis_pop_path if qgis_pop_path.exists() else None,
         )
     return 0
 
