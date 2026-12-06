@@ -2456,11 +2456,12 @@ def summarize_scenario_population(
 # ---------------------------------------------------------------------------
 
 def load_sim_param_tables(conn: sqlite3.Connection) -> dict[str, Any] | None:
-    """Read non-spatial QGIS attribute tables (`sim_config`, `sim_archetypes`, `sim_origin_matrix`)."""
+    """Read non-spatial QGIS attribute tables (`sim_config`, `sim_archetypes`, `sim_origin_matrix`, `sim_citations`)."""
     has_cfg = table_exists(conn, "sim_config")
     has_arch = table_exists(conn, "sim_archetypes")
     has_omat = table_exists(conn, "sim_origin_matrix")
-    if not (has_cfg or has_arch or has_omat):
+    has_cit = table_exists(conn, "sim_citations")
+    if not (has_cfg or has_arch or has_omat or has_cit):
         return None
 
     sim_config: dict[str, dict[str, Any]] = {}
@@ -2527,11 +2528,169 @@ def load_sim_param_tables(conn: sqlite3.Connection) -> dict[str, Any] | None:
                 "totals_by_origin": tots,
             }
 
+    sim_citations: list[dict[str, Any]] = []
+    if has_cit:
+        for row in fetch_table_rows(conn, "sim_citations"):
+            sid_c = str(row.get("source_id") or row.get("id") or "").strip()
+            title_c = str(row.get("title") or "").strip()
+            url_c = str(row.get("url") or "").strip()
+            if not sid_c or not title_c:
+                continue
+            yr = _safe_int(row.get("year"), None)
+            fig = str(row.get("figure_used") or row.get("metric") or row.get("notes") or "").strip()
+            sim_citations.append(
+                {
+                    "id": sid_c,
+                    "title": title_c,
+                    "organization": str(row.get("organization") or "").strip(),
+                    "url": url_c,
+                    **({"year": yr} if yr is not None else {}),
+                    "figure_used": fig,
+                }
+            )
+
     return {
         "source": "qgis_geopackage",
         "sim_config": sim_config,
         "sim_archetypes": sim_archetypes,
         "sim_origin_matrix": sim_origin_matrix,
+        "sim_citations": sim_citations,
+    }
+
+
+def synthesize_population_spec(
+    sim_params: dict[str, Any],
+    merged_pop_scenarios: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Synthesize a complete, validate.py-compliant population_spec.json from QGIS sim_* tables."""
+    sim_cfg = sim_params.get("sim_config") or {}
+    sim_arch = sim_params.get("sim_archetypes") or {}
+    sim_omat = sim_params.get("sim_origin_matrix") or {}
+    sim_cit = sim_params.get("sim_citations") or []
+    if not sim_arch or not sim_omat:
+        return None
+
+    origin_buckets = [
+        "center_israel_train",
+        "greater_beersheba_commuter",
+        "adjacent_neighborhood_b",
+        "district_live_work",
+    ]
+    arch_counts = {a: int(sim_arch[a]["baseline_daily_pop"]) for a in ARCHETYPES if a in sim_arch}
+    total_pop = sum(arch_counts.values())
+    if total_pop <= 0:
+        return None
+
+    base_cfg = sim_cfg.get("baseline") or {}
+    vis_size = int(base_cfg.get("visual_sample_size") or 4000)
+    vis_scale = round(total_pop / max(1, vis_size), 2)
+    arch_shares = {a: round(cnt / total_pop, 6) for a, cnt in arch_counts.items()}
+
+    origin_matrix_by_scenario: dict[str, dict[str, Any]] = {}
+    for sid in ALL_SCENARIOS:
+        sc_o = sim_omat.get(sid)
+        if not sc_o:
+            continue
+        tots = dict(sc_o["totals_by_origin"])
+        sc_tot = max(1, sum(tots.values()))
+        ext_cnt = int(tots.get("center_israel_train", 0)) + int(tots.get("greater_beersheba_commuter", 0))
+        self_cnt = int(tots.get("adjacent_neighborhood_b", 0)) + int(tots.get("district_live_work", 0))
+        origin_matrix_by_scenario[sid] = {
+            "counts": sc_o["counts"],
+            "probabilities": sc_o["probabilities"],
+            "totals_by_origin": tots,
+            "shares_by_origin": {ob: round(int(tots.get(ob, 0)) / sc_tot, 6) for ob in origin_buckets},
+            "external_commuters": ext_cnt,
+            "external_commute_share": round(ext_cnt / sc_tot, 6),
+            "self_containment_count": self_cnt,
+            "self_containment_share": round(self_cnt / sc_tot, 6),
+        }
+
+    s3_conv = {
+        a: {
+            "from_center_israel_train": float(sim_arch[a].get("s3_conv_train", 0.0)),
+            "from_greater_beersheba_commuter": float(sim_arch[a].get("s3_conv_car", 0.0)),
+            "from_adjacent_neighborhood_b": float(sim_arch[a].get("s3_conv_neighb", 0.0)),
+        }
+        for a in ARCHETYPES
+        if a in sim_arch
+    }
+
+    t1 = (origin_matrix_by_scenario.get("baseline") or {}).get("totals_by_origin") or {}
+    t3 = (origin_matrix_by_scenario.get("connected_mixed_use") or {}).get("totals_by_origin") or {}
+    rail1, rail3 = int(t1.get("center_israel_train", 0)), int(t3.get("center_israel_train", 0))
+    car1, car3 = int(t1.get("greater_beersheba_commuter", 0)), int(t3.get("greater_beersheba_commuter", 0))
+    lw1, lw3 = int(t1.get("district_live_work", 0)), int(t3.get("district_live_work", 0))
+    rail_saved = max(0, rail1 - rail3)
+    car_saved = max(0, car1 - car3)
+    ext1 = rail1 + car1
+    ext_saved = rail_saved + car_saved
+    s3_commute_deltas = {
+        "rail_commuters_saved": rail_saved,
+        "rail_commuters_delta_pct": round(-rail_saved * 100.0 / max(1, rail1), 2),
+        "daily_rail_legs_saved": rail_saved * 2,
+        "greater_beersheba_commuters_saved": car_saved,
+        "greater_beersheba_delta_pct": round(-car_saved * 100.0 / max(1, car1), 2),
+        "daily_car_bus_legs_saved": car_saved * 2,
+        "total_external_commuters_saved": ext_saved,
+        "total_external_delta_pct": round(-ext_saved * 100.0 / max(1, ext1), 2),
+        "daily_external_commute_legs_saved": ext_saved * 2,
+        "new_live_work_residents": max(0, lw3 - lw1),
+        "live_work_multiplier": round(lw3 / max(1, lw1), 2),
+    }
+
+    rail_calibration = {
+        "station_name": "Beer-Sheva North - University (Station Code 7300)",
+        "official_annual_boardings_alightings_2019": 2308782,
+        "israel_railways_2019_network_total": 69000000,
+        "israel_railways_2024_network_total": 65400000,
+        "weekday_equivalents_per_year": 280,
+        "academic_semester_factor": 1.06,
+        "implied_semester_weekday_trips": 8740,
+        "modeled_s1_inbound_commuters": rail1,
+        "modeled_s1_inbound_trips": rail1 * 2,
+        "estimated_outbound_resident_trips": max(0, 8740 - rail1 * 2),
+        "modeled_total_station_weekday_trips": max(8740, rail1 * 2),
+    }
+
+    s3_pop = merged_pop_scenarios.get("connected_mixed_use") or {}
+    s3_by_lu = s3_pop.get("by_land_use") or {}
+    s3_infill_capacity = {
+        "modeled_infill_buildings": int(s3_pop.get("infill_building_count", 0)),
+        "modeled_mixed_use_buildings": int((s3_by_lu.get("mixed_use") or {}).get("infill_buildings", 0)),
+        "modeled_residential_buildings": int((s3_by_lu.get("residential") or {}).get("infill_buildings", 0)),
+        "modeled_dormitory_buildings": int((s3_by_lu.get("dormitory") or {}).get("infill_buildings", 0)),
+        "modeled_kindergarten_buildings": int((s3_by_lu.get("civic_kindergarten") or {}).get("infill_buildings", 0)),
+        "modeled_infill_gfa_m2": round(float(s3_pop.get("infill_gfa_m2", 0.0)), 1),
+        "modeled_infill_est_residents": int(s3_pop.get("infill_est_residents", 0)),
+        "modeled_infill_est_jobs_visitors": int(s3_pop.get("infill_est_jobs_visitors", 0)),
+    }
+
+    return {
+        "schema_version": "4.0",
+        "source": "qgis_geopackage",
+        "district_name": "Beer Sheva Innovation District (BGU / Soroka / Gav-Yam / Shchuna B-D)",
+        "district_bbox": list(BBOX_CORE),
+        "district_dimensions_m": {
+            "width_m": WIDTH_M,
+            "height_m": HEIGHT_M,
+            "area_km2": round(WIDTH_M * HEIGHT_M / 1e6, 3),
+            "area_dunams": int(round(WIDTH_M * HEIGHT_M / 1000.0)),
+            "official_innovation_district_dunams": 2620,
+        },
+        "total_daily_population": total_pop,
+        "visual_sample_size": vis_size,
+        "visual_scale_factor": vis_scale,
+        "archetypes": list(ARCHETYPES),
+        "origin_buckets": origin_buckets,
+        "archetype_counts": arch_counts,
+        "archetype_shares": arch_shares,
+        "origin_matrix_by_scenario": origin_matrix_by_scenario,
+        "s3_conversion_rates": s3_conv,
+        "s3_commute_deltas": s3_commute_deltas,
+        "rail_calibration": rail_calibration,
+        "s3_infill_capacity": s3_infill_capacity,
+        "sources": sim_cit,
     }
 
 
@@ -3008,7 +3167,17 @@ def sync_from_qgis(
             "generated_at_utc": sync_ts,
             "scenarios": merged_pop_scenarios,
             "portals_summary": portals_by_scenario,
-            **({"sim_params": sim_params, "sim_config": sim_params["sim_config"], "sim_archetypes": sim_params["sim_archetypes"], "sim_origin_matrix": sim_params["sim_origin_matrix"]} if sim_params is not None else {}),
+            **(
+                {
+                    "sim_params": sim_params,
+                    "sim_config": sim_params["sim_config"],
+                    "sim_archetypes": sim_params["sim_archetypes"],
+                    "sim_origin_matrix": sim_params["sim_origin_matrix"],
+                    "sim_citations": sim_params.get("sim_citations", []),
+                }
+                if sim_params is not None
+                else {}
+            ),
             "context_summary": context_summary,
         }
         pop_out_path.write_text(json.dumps(pop_from_qgis, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -3018,6 +3187,21 @@ def sync_from_qgis(
                 f"(scenarios={list(merged_pop_scenarios.keys())})",
                 flush=True,
             )
+
+        # Synthesize population_spec.json directly from QGIS sim_config/sim_archetypes/sim_origin_matrix/sim_citations
+        pop_spec_payload = synthesize_population_spec(sim_params, merged_pop_scenarios) if sim_params is not None else None
+        if pop_spec_payload is not None:
+            spec_out_path = out_dir / "population_spec.json"
+            spec_out_path.write_text(
+                json.dumps(pop_spec_payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            if verbose:
+                print(
+                    f"[sync_from_qgis] population_spec      -> {spec_out_path.name} "
+                    f"(pop={pop_spec_payload['total_daily_population']:,}, sources={len(pop_spec_payload['sources'])})",
+                    flush=True,
+                )
 
     finally:
         conn.close()
@@ -3065,7 +3249,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--ref-dir",
         type=Path,
         default=None,
-        help="Optional legacy fallback directory (not needed when GeoPackage contains all 26 tables).",
+        help="Optional legacy fallback directory (not needed when GeoPackage contains all 27 tables).",
     )
     parser.add_argument(
         "--scenarios",

@@ -1,86 +1,235 @@
 # Innovation Communities
 
-Innovation Communities simulates a weekday in Beer-Sheva’s Innovation District. It asks how changes to walking routes, campus entrances, and nearby housing and services could affect where people walk, where they stop, and whom they meet around Ben-Gurion University (BGU), Soroka Medical Center, and Gav-Yam High-Tech Park.
+Innovation Communities simulates a weekday in Be'er Sheva's Innovation District. It investigates how changes to walking routes, campus edges, rail crossings, and nearby housing and services affect where people walk, where they stop, and whom they meet across Ben-Gurion University (BGU), Soroka Medical Center, Gav-Yam High-Tech Park, and adjacent neighborhoods.
 
-> **Status: Private / Under Construction.** This repository is private while the district model and viewer are under active development. No live public website is currently hosted; to explore or test the viewer, build and run it locally in your own environment (see [Run it locally](#run-it-locally)).
+> **Status: Private / Under Construction.** This repository is private while the district model and viewer are under active development. No live public website is currently hosted; build and run the viewer locally in your own environment (see [Frontend 3D Application](#frontend-3d-application)).
 
-## The district and the three scenarios
+---
 
-All spatial and population inputs live in an editable QGIS GeoPackage (`simulation/data/qgis/street_networks.gpkg`, opened in QGIS via `simulation/data/qgis/beer_sheva_street_networks.qgs`). The sync script turns streets, footpaths, crossings, and bridges into a pedestrian network, then attaches buildings, venues, trees, and district entry points to it. Each link has a length, width, and estimated shade; gates and crossings can add waiting time. The three scenarios change which links are available and what a pedestrian can reach from them. [QGIS sync](simulation/scripts/sync_from_qgis.py) · [QGIS data guide](simulation/data/qgis/README.md)
+## Project Overview
 
-| Scenario | What it models |
-| --- | --- |
-| **Today** (`baseline`) | Fenced campuses, two crossings between BGU and Soroka, and one pedestrian connection across the railway. |
-| **Open Ben-Gurion** (`open_boulevard`) | Opens the campus edges along David Ben-Gurion Boulevard and adds a shaded promenade with ten crossings between BGU and Soroka. The railway connection stays the same. |
-| **Connected Mixed-Use** (`connected_mixed_use`) | Keeps the promenade, replaces perimeter fences with permeable double-sided edge housing along Ben-Gurion Boulevard, preserves the Chyutin North Campus courts, adds four shaded railway crossings, introduces zero-lot desert courtyard ("Kasbah / rug") blocks aligned to `-28.5° / +61.5°` across redeveloped parking lots and Northeast quarters with a `55 m` office/academic railway acoustic buffer, adds eight shaded green pocket parks, and colors Dark Canvas buildings by land use with a separated Agents/Buildings legend. Some agents are assigned homes in the new housing. |
+### Three Urban Scenarios
 
-## Who is simulated
+All spatial layers and population parameters live in one editable QGIS GeoPackage (`simulation/data/qgis/street_networks.gpkg`). Synchronizing from QGIS turns streets, footpaths, crossings, and bridges into a routable pedestrian graph, then attaches buildings, venues, trees, and district entry points to it. Each link carries length, width, and estimated shade; gates and crossings can add waiting time.
 
-Each run uses 38,000 simulated people. The population specification estimates how many people from each group are in the district on a busy academic weekday. It records the institutional, neighborhood, and rail figures used to make those estimates and the assumptions used to turn them into weekday counts. [Population specification](simulation/data/population_spec.json)
+| Scenario | ID | What it models |
+| --- | --- | --- |
+| **Today** | `baseline` | Fenced campuses, two crossings between BGU and Soroka, and one pedestrian connection across the railway. |
+| **Open Ben-Gurion** | `open_boulevard` | Opens campus edges along David Ben-Gurion Boulevard and adds a shaded pedestrian promenade with ten crossings between BGU and Soroka; railway connectivity stays unchanged. |
+| **Connected Mixed-Use** | `connected_mixed_use` | Keeps the promenade, replaces perimeter fences with permeable double-sided edge housing along Ben-Gurion Boulevard, preserves the Chyutin North Campus courts, adds four shaded railway crossings, introduces zero-lot desert courtyard ("Kasbah / rug") blocks aligned to `-28.5° / +61.5°` across redeveloped parking lots and northeast quarters with a `55 m` office/academic railway acoustic buffer, adds eight shaded pocket parks, and shifts a share of external commuters into inside-district live-work housing. |
 
-| Group | Agents |
-| --- | ---: |
-| BGU students | 13,200 |
-| BGU faculty and staff | 3,100 |
-| Soroka medical staff | 4,100 |
-| Soroka visitors | 6,100 |
-| Gav-Yam tech and ICT workers | 4,000 |
-| District residents | 7,500 |
+### Simulated Population (38,000+ Daily Agents)
 
-The population generator assigns each agent a role, an origin, a walking speed, and a daily schedule. A student might have class and lunch on the schedule, while a hospital worker’s day is organized around a shift. Agents start from a home in the district or enter the walking network through the train station, a car or bus entry point, or a connection from nearby neighborhoods. The runs reuse agent IDs, roles, and random seeds so the same modeled people can be followed across scenarios. Connected Mixed-Use changes some home and commute assignments as part of the scenario. [Population generator](simulation/scripts/population.py)
+Each run models 38,000 baseline daily people on a busy academic weekday (scaling to 38,754 in Connected Mixed-Use when QGIS building-density scaling is enabled via `--use-qgis-density`), reusing paired agent IDs, roles, and random seeds across scenarios so the same modeled individuals can be compared directly. Baseline counts, origin matrices, and bibliographic citations live directly in the editable `sim_*` parameter tables inside `simulation/data/qgis/street_networks.gpkg`.
 
-## How a day runs
+| Archetype | ID | Baseline Daily Agents |
+| --- | --- | ---: |
+| BGU Students | `bgu_student` | 13,200 |
+| BGU Faculty & Staff | `bgu_faculty` | 3,100 |
+| Soroka Medical Staff | `soroka_staff` | 4,100 |
+| Soroka Patients & Visitors | `soroka_visitor` | 6,100 |
+| Gav-Yam Tech & ICT Workers | `gavyam_worker` | 4,000 |
+| District Residents | `district_resident` | 7,500 |
 
-1. **Start scheduled activities.** The schedule gives an agent a reason to move, such as a class, a shift, or a lunch break. Work and class can have fixed destinations. For a flexible activity, the simulator can shortlist nearby venues that are open, reachable, and suited to the activity.
-2. **Find a path.** The routing code calculates possible paths to the destination and estimates walk time, shade, crowding, and crossing delays. The simulator uses the fastest route when the alternatives offer little difference. It asks the decision model to weigh meaningful tradeoffs.
-3. **Move and respond to events.** The simulator advances in 10-second steps. It moves pedestrians along the network, slows walking on crowded links, and tracks time spent waiting or stopped. A gate, a passing venue, or a nearby pedestrian can trigger another choice. The same modeled daily heat and sunlight pattern provides context across scenarios.
-4. **Record what happened.** Every 30 seconds the simulator checks for nearby encounters across the full population and saves a replay frame for the same 4,000 agents in each scenario. The viewer animates that sample. The scenario totals include all 38,000 agents. [Simulation loop](simulation/scripts/simulate.py) · [Routing code](simulation/scripts/routing.py)
+### How a Simulated Day & Decision Model Work
 
-## Where the decision model comes in
+1. **Scheduled activities:** Each agent receives a role, commute origin (inside district, train station, arterial car/bus entry, or adjacent neighborhood walk/bike entry), walking speed, and 24-hour schedule. Flexible activities shortlist open, reachable venues.
+2. **Multi-criteria routing:** `simulation/scripts/routing.py` evaluates candidate paths by walk time, shade, crowding, and gate/crossing delay, invoking the decision model whenever alternatives present meaningful tradeoffs.
+3. **10-second step loop & LLM choices:** `simulation/scripts/simulate.py` advances in 10-second steps across the 24-hour Negev desert sun/temperature curve. For six structured choice templates (destination, route, barrier crossing, passing-venue stop, nearby-pair social encounter, evening stay/commute), `h2oai/h2o-lightning-4b` returns calibrated option probabilities (`simulation/scripts/decisions.py`, `simulation/scripts/templates.py`). Similar decision contexts are batched and cached (~98.3% cache reuse across ~1.24M decisions per 3-scenario run) while drawing fresh reproducible actions per agent.
+4. **Recording:** Every 30 seconds the simulator detects encounters across all 38,000 agents and records replay trajectories for a stratified visual sample of 4,000 agents (including 8 featured story arcs).
 
-The simulator decides when there is a choice and supplies the options. It describes the pedestrian and the situation, including details such as time pressure, heat, and what each option involves. The decision model, `h2oai/h2o-lightning-4b`, returns a probability for each option. The simulator makes a repeatable random draw using those probabilities and applies the result to the agent’s route, destination, stop, or remaining schedule.
+For example, at 11:05 in the recorded Open Ben-Gurion run (`call_001977` in `simulation/data/runs/open_boulevard/calls.jsonl`), a Soroka staff member weighed three lunch options—Soroka outpatient bistro (1 min, 46% shade, 61.9%), Soroka hospital cafeteria (2 min, 56% shade, 31.1%), and Aliya–Soroka promenade café (2 min, 48% shade, 7.0%)—and crossed the newly opened boulevard to the promenade café without gate delay.
 
-| When a choice comes up | What the simulator can do with the answer |
-| --- | --- |
-| A flexible activity starts | Send the agent to one of the shortlisted venues. |
-| A trip has meaningfully different routes | Start the agent on the selected route, for example a longer route with more shade. |
-| A crossing has a delay or a bridge is crowded | Wait and cross, take an available detour, or stay on the same side for a flexible trip. |
-| An agent passes an open venue | Keep walking, pause briefly, or spend time at the venue before continuing. |
-| The simulator selects a nearby pair of pedestrians | Continue without interacting, count a greeting, or pause both agents for a three- to five-minute chat. |
-| An agent reaches a scheduled end-of-day choice | Head home, stay for food or coffee, or run an errand or pick up a child before heading home. |
+### Recorded Live TARS GPU Results (`h2oai/h2o-lightning-4b`)
 
-At 11:05 in the recorded Open Ben-Gurion run, a Soroka staff member had three options for lunch. The simulator described the walk to each venue, the shade along the way, and the price. The hospital cafeteria was the cheaper option, and the outpatient bistro was the closest.
+Recorded live on MIT Media Lab TARS (GPU 0, NVIDIA RTX 6000 Ada) with `--sync-qgis --use-qgis-density` (100% native H2O-Lightning-4B probabilities, 0 fallbacks across 21,590 live batched calls, ~98.1% cache reuse):
 
-| Lunch option | Walk | Route shade | Model probability |
+| Measure | Today (`baseline`) | Open Ben-Gurion (`open_boulevard`) | Connected Mixed-Use (`connected_mixed_use`) |
 | --- | ---: | ---: | ---: |
-| Soroka outpatient bistro | 1 min | 46% | 61.9% |
-| Soroka hospital cafeteria | 2 min | 56% | 31.1% |
-| Aliya–Soroka promenade café | 2 min | 48% | 7.0% |
+| Daily simulated agents | 38,000 | 38,000 | 38,754 |
+| BGU–Soroka crossings | 3,633 | 24,169 *(6.65×)* | 29,129 *(8.02×)* |
+| BGU–Gav-Yam / railway crossings | 18,597 | 19,248 | 43,789 *(2.35×)* |
+| Walking distance in shade | 42.9% | 48.9% | 59.8% |
+| Mean delay per trip (crossings & crowding) | 30.3 s | 14.9 s | 0.4 s *(-98.7%)* |
+| Cross-community encounters | 40,112 | 46,764 | 84,481 *(2.11×)* |
+| Evening outdoor vitality (18:00–23:00) | 13,066 | 12,965 | 21,912 *(+67.7%)* |
+| Agents living inside district (`district_live_work`) | 5.9% (2,237) | 5.9% (2,237) | 39.1% (15,155) |
+| District self-containment share | 40.9% | 40.8% | 71.2% |
 
-The draw selected the promenade café. The simulator set it as the agent’s destination and calculated a route there. Opening the boulevard changes choices like this by making a venue reachable by a short walk without a gate delay. The run log records this decision as `call_001977`. [Open Ben-Gurion call log](simulation/data/runs/open_boulevard/calls.jsonl)
+See [Today summary](simulation/data/runs/baseline/summary.json), [Open Ben-Gurion summary](simulation/data/runs/open_boulevard/summary.json), and [Connected Mixed-Use summary](simulation/data/runs/connected_mixed_use/summary.json).
 
-Many pedestrians face similar choices. The simulator groups those situations using categories such as role, heat, walk time, shade, and gate delay. It sends new situations to the model in batches, saves the probabilities, and makes a fresh draw each time an agent faces a choice. Across the three recorded runs, 98.3% of roughly 1.24 million decisions reused saved probabilities. [Decision engine](simulation/scripts/decisions.py) · [Decision templates](simulation/scripts/templates.py)
+---
 
-## Reading the results
+## Repository Layout
 
-These figures come from the recorded runs. Crossings count uses of designated links. The share of walking in shade uses each link’s estimated shade and the distance walked on it. The simulator favors pairs from different communities when looking for potential encounters. The encounter count includes greetings and chats between those groups.
+```text
+.
+├── README.md
+├── simulation/
+│   ├── requirements.txt
+│   ├── data/
+│   │   ├── qgis/
+│   │   │   ├── street_networks.gpkg            # Single source of truth (27 OGC GeoPackage 1.3.1 tables)
+│   │   │   ├── beer_sheva_street_networks.qgs  # Pre-styled QGIS 3/4 project (28 layers incl. Google Satellite)
+│   │   │   └── styles/*.qml                    # 15 coordinated QGIS 3/4 QML symbology files
+│   │   └── runs/{baseline,open_boulevard,connected_mixed_use}/
+│   │       ├── summary.json                    # Full 38k-agent KPIs, hourly series, encounter matrix
+│   │       ├── replay_data.json.gz             # 4,000-agent stratified 30s replay trajectories
+│   │       └── calls.jsonl                     # Recorded H2O-Lightning-4B decision calls
+│   └── scripts/
+│       ├── sync_from_qgis.py                   # Standalone QGIS GeoPackage -> ephemeral JSON builder + verifier
+│       ├── population.py                       # 38k-agent population & schedule synthesizer (QGIS density/param aware)
+│       ├── routing.py                          # Routable pedestrian graph & multi-criteria pathfinder
+│       ├── templates.py                        # 6-template decision prompts, weather curve & precinct lookup
+│       ├── decisions.py                        # Batched/cached H2O-Lightning-4B & mock decision engines
+│       ├── simulate.py                         # 24-hour agent-based simulation loop (--sync-qgis, --use-qgis-density)
+│       ├── validate.py                         # World, population spec, and live run validator
+│       ├── setup_tars.py                       # One-time TARS GPU runtime installer
+│       ├── tars_server.py                      # Per-user UID lifecycle manager for H2O-Lightning-4B on TARS
+│       └── run_tars.py                         # End-to-end SSH/rsync remote runner for MIT Media Lab TARS
+└── frontend/
+    ├── package.json
+    ├── scripts/
+    │   ├── export_app_data.py                  # Materializes temp JSONs from QGIS & packs public/data/bundle.json.gz
+    │   └── validate_app.py                     # Static + headless Chrome WebGL2 viewer audit
+    └── src/                                    # Vite + Three.js + Takram Atmosphere 3D web viewer
+```
 
-| Measure | Today | Open Ben-Gurion | Connected Mixed-Use |
-| --- | ---: | ---: | ---: |
-| BGU–Soroka crossings | 4,779 | 28,875 | 30,845 |
-| Railway crossings | 18,982 | 19,493 | 28,594 |
-| Walking distance in shade | 43.1% | 49.4% | 64.2% |
-| Mean delay per trip from crossings and crowding | 31.5 s | 14.4 s | 0.3 s |
-| Cross-community encounters | 41,299 | 48,252 | 67,936 |
-| Agents assigned a home inside the district | 5.9% | 5.9% | 25.0% |
+> **Zero persistent intermediate JSONs (ephemeral temp-directory lifecycle):** `simulation/data/` stores **only `qgis/` and `runs/`**. Whenever `simulate.py`, `validate.py`, `run_tars.py`, or `frontend/scripts/export_app_data.py` runs, it materializes temporary `world_*.json`, `context_surroundings.json`, `population_spec.json`, and `population_from_qgis.json` files from `street_networks.gpkg` inside a `tempfile.TemporaryDirectory()` and automatically deletes them in `finally:` right after finishing—leaving zero derived JSON files behind in `simulation/data/`.
 
-The last row is a scenario input. Read the Connected Mixed-Use results as the combined effect, within the model, of new paths and venues together with the change in where some agents live. The recorded probabilities and encounter rules are assumptions about behavior. [Today run](simulation/data/runs/baseline/summary.json) · [Open Ben-Gurion run](simulation/data/runs/open_boulevard/summary.json) · [Connected Mixed-Use run](simulation/data/runs/connected_mixed_use/summary.json)
+---
 
-## Run it locally
+## Data & QGIS Single Source of Truth
 
-Because no live public site is hosted while the project is under construction, build and run the viewer locally in your own environment. The browser plays back saved runs. Use **Map** to follow agents and see where activity concentrates, **Analytics** to compare scenario totals, and **Decisions** to inspect recorded options, probabilities, and selected actions. Each run includes a summary, replay data, and a log of model calls. The frontend automatically packages the simulation recordings (`export_app_data.py`) during `predev` and `prebuild`.
+All geographic inputs, demographic parameters, and bibliographic citations reside in **`simulation/data/qgis/street_networks.gpkg`** (OGC GeoPackage 1.3.1, CRS **EPSG:4326 / WGS 84**, 27 editable tables: 23 spatial vector layers + 4 non-spatial attribute tables).
 
-Use Node.js 22 or later and Python 3.12 or later in your own build environment:
+### Editing in QGIS
+
+1. Open **`simulation/data/qgis/beer_sheva_street_networks.qgs`** directly in QGIS 3.x / 4.x (or drag `street_networks.gpkg` into QGIS and apply `styles/*.qml` via *Layer Properties → Symbology → Style → Load Style*).
+2. Every vector layer and parameter table is editable (`readOnly="0"`): select a layer, click **Toggle Editing**, edit geometries or attributes, and save.
+3. Run `simulate.py --sync-qgis`, `validate.py --all`, or `npm run dev`/`build`—each reads directly from `street_networks.gpkg` via an ephemeral temp directory (or inspect generated JSONs manually into any directory via `python3 simulation/scripts/sync_from_qgis.py --out-dir /tmp/qgis_out --verify`).
+
+### GeoPackage Tables (`street_networks.gpkg`, 27 Tables)
+
+#### Non-Spatial Simulation Parameter Tables (`data_type='attributes'`)
+
+| Table Name | Rows | Description |
+| --- | ---: | --- |
+| `sim_config` | 3 | Per-scenario toggles (`scenario`, `label`, `visual_sample_size`, `use_qgis_building_density`, `use_qgis_portal_inflows`, `total_daily_pop_override`) |
+| `sim_archetypes` | 6 | Population archetypes (`archetype_id`, `label`, `baseline_daily_pop`, `s3_conv_train`, `s3_conv_car`, `s3_conv_neighb`, `density_source`) |
+| `sim_origin_matrix` | 18 | 3 scenarios × 6 archetypes commute counts (`scenario`, `archetype_id`, `center_israel_train`, `greater_beersheba_commuter`, `adjacent_neighborhood_b`, `district_live_work`) |
+| `sim_citations` | 15 | Bibliographic demographic & rail sources (`source_id`, `title`, `organization`, `url`, `year`, `figure_used`) |
+
+#### Spatial Layers (`data_type='features'`, EPSG:4326)
+
+| Group / Table Name | Geometry | Features | Description |
+| --- | --- | ---: | --- |
+| `simulation_entry_points` | Point | 10 | Rail, arterial car/bus, and walk/bike district portals with S1/S2/S3 daily inflow & outflow |
+| `base_pois` | Point | 302 | 298 baseline OSM amenities/stops + 4 S2/S3 Ben-Gurion Promenade POIs (`s1/s2/s3_active`) |
+| `district_landmarks` | Point | 15 | 11 baseline + 4 S3 infill hub landmarks (`s1/s2/s3_active`) |
+| `planned_trees` | Point | 785 | Deduplicated 3D shade trees across S1 (72), S2 (227), and S3 (706, incl. Chyutin Forum & park); unchecked by default in `.qgs` |
+| `s1_baseline_streets` | LineString | 3,247 | Scenario 1 street, road, sidewalk, bike lane, crossing & bridge network |
+| `s1_baseline_gates_crossings` | Point | 119 | Scenario 1 active campus gates and pedestrian crossings |
+| `s1_baseline_barriers` | LineString | 7 | Scenario 1 perimeter fences, Ben-Gurion divider & rail corridor |
+| `s2_open_boulevard_streets` | LineString | 3,317 | Scenario 2 network with David Ben-Gurion Shaded Pedestrian Promenade |
+| `s2_open_boulevard_infill_buildings` | Polygon | 0 | Editable Scenario 2 infill building layer (empty by default; add buildings in QGIS) |
+| `s2_open_boulevard_gates_crossings` | Point | 120 | Scenario 2 outer campus gates and Ben-Gurion crossings |
+| `s2_open_boulevard_barriers` | LineString | 7 | Scenario 2 barriers (Ben-Gurion fences/divider marked `active=0`) |
+| `s2_open_boulevard_plazas_promenades` | Polygon | 3 | Scenario 2 Ben-Gurion Promenade & shaded plazas |
+| `s3_connected_mixed_use_streets` | LineString | 3,494 | Scenario 3 borderless planar grid, 4 rail bridges, Chyutin North Campus walks & infill links |
+| `s3_connected_mixed_use_infill_buildings` | Polygon | 373 | Scenario 3 proposed infill buildings (includes the 11 Chyutin North Campus wings `b_infill_001`–`011`) |
+| `s3_connected_mixed_use_gates_crossings` | Point | 53 | Scenario 3 crossings (0 active perimeter gates) |
+| `s3_connected_mixed_use_barriers` | LineString | 7 | Scenario 3 barriers (all fences `active=0`; `bar_rail_corridor` stays `active=1`) |
+| `s3_connected_mixed_use_plazas_promenades` | Polygon | 13 | Scenario 3 promenades, shaded plazas, 8 pocket parks & 2 North Campus squares |
+| `s3_infill_parcels` | Polygon | 33 | Scenario 3 unique mixed-use infill development parcel boundaries (`int_infill_*`) |
+| `existing_buildings` | Polygon | 1,561 | Existing Innovation District & adjacent core buildings (`is_infill=0`; 2.87M m² GFA) |
+| `context_buildings` | Polygon | 4,274 | Surrounding Be'er Sheva urban context buildings (6.74M m² GFA) |
+| `scenario_interventions` | LineString | 6 | 4 proposed rail bridges/skywalks + 2 fence-removal corridors (`s1/s2/s3_active`) |
+| `rail_network` | LineString | 68 | Israel Railways track segments |
+| `district_zones` | Polygon | 8 | 7 functional district zones + official Innovation District boundary (`campus_precinct` column) |
+
+### Key Attribute Schemas
+
+- **Entry Points (`simulation_entry_points`):** `portal_id`, `label`, `mode` (`rail` | `car_bus` | `walk_bike`), `origin_bucket` (`center_israel_train` | `greater_beersheba_commuter` | `adjacent_neighborhood_b`), `zone`, `weight`, `active` (`1`/`0`), `s{1,2,3}_daily_inflow`, `s{1,2,3}_daily_outflow`, `s{1,2,3}_daily_total`, `peak_am_inflow_hr` (`8`), `peak_pm_outflow_hr` (`18`), `notes`. Totals: **35,763** daily external inflow in S1/S2 (3,800 rail + 20,552 car/bus + 11,411 walk/bike) and **28,498** in S3 (2,660 rail + 15,499 car/bus + 10,339 walk/bike).
+- **Buildings (unified across all 4 building layers):** `building_id`, `osm_id`, `name`, `zone`, `infill_parcel`, `land_use` (`mixed_use`, `residential`, `dormitory`, `academic`, `hospital`, `office_tech`, `commercial`, `civic_kindergarten`, `transit`, `other`), `category`, `is_mixed_use`, `ground_floor_use`, `upper_floor_use`, `is_infill`, `is_highrise`, `height_m`, `levels`, `podium_height_m`, `height_source`, `area_m2`, `gfa_m2`, `pop_density_per_1000m2`, `est_residents`, `est_jobs_visitors`, `est_daily_pop`, `dominant_archetype`. Existing district totals: 1,561 buildings (45,349 est. residents, 40,921 est. jobs/visitors); S3 infill totals: 373 buildings, 968,534 m² GFA (13,026 est. residents, 28,594 est. jobs/visitors).
+- **Streets (`*_streets`):** `hierarchy_tier` (`1_arterial`..`4_pedestrian_cycling`), `element_type` (`arterial_primary`, `arterial_secondary`, `collector_tertiary`, `local_residential`, `living_street`, `service_road`, `promenade`, `pedestrian_bridge`, `bikelane_cycleway`, `sidewalk`, `crossing`, `pedestrian_street`, `footway`, `path_track`, `steps`, `infill_connector`), `mode_group`, `kind`, `highway`, `zone`, `corridor_tag`, `width_m`, `length_m`, `shade`, `barrier_friction_s`, `is_promenade`, `is_bridge`, `is_crossing`, `is_gate_link`, `is_new_in_scenario`, `source`, plus recovered OSM tags (`osm_way_id`, `name_en`, `name_he`, `sidewalk_tag`, `cycleway_tag`, `crossing_type`, `lanes`, `oneway`, `maxspeed`, `surface`, `lit`).
+- **Coordinated QML Symbology (`simulation/data/qgis/styles/*.qml`):** 15 QGIS 3.x/4.x QML styles — white-haloed mode markers & flow labels (`entry_points.qml`), categorized amenities & haloed landmarks (`base_pois.qml`, `district_landmarks.qml`), muted stone/pastel existing buildings (`buildings_existing.qml`), high-contrast vibrant infill buildings (`buildings_infill.qml`), subtle neutral context footprints (`buildings_context.qml`), cased amber/ochre arterials + emerald promenades + sky-blue bridges + violet bike lanes (`streets_hierarchy.qml`), dashed crimson active barriers (`barriers.qml`), dashed orange S3 parcels (`infill_parcels.qml`), and olive/sage/emerald shade trees (`planned_trees.qml`).
+
+---
+
+## Simulation Pipeline & TARS GPU Runs
+
+### Python Setup
+
+```sh
+cd simulation
+python3.12 -m venv ../.venv
+source ../.venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+### Sync Worlds from QGIS & Run Locally
+
+Regenerate and verify the derived scenario JSONs (`world_*.json`, `context_surroundings.json`, `population_from_qgis.json`) from `street_networks.gpkg`:
+
+```sh
+python3 simulation/scripts/sync_from_qgis.py --verify
+```
+
+Run a local heuristic (`mock`) simulation directly from QGIS (auto-syncing worlds and honoring QGIS building density, portal inflows, and `sim_*` parameter tables):
+
+```sh
+python3 simulation/scripts/simulate.py --sync-qgis --use-qgis-density --scenario all --engine mock --out-dir simulation/data/runs-mock
+```
+
+### Validate Worlds, Population Spec & Live Runs
+
+```sh
+python3 simulation/scripts/validate.py --all --require-live --min-pop 38000
+```
+
+### Live `h2oai/h2o-lightning-4b` Runs on TARS (MIT Media Lab)
+
+Live LLM runs execute on MIT Media Lab's GPU server (`tars.media.mit.edu`, CUDA 12.8 + `uv` + SSH access required). `tars_server.py` uses per-user UID `/tmp` paths (`/tmp/innovation_communities_h2o_{pids,logs}_<uid>`) so concurrent users never collide.
+
+First-time remote environment setup (installs the pinned H2O runtime into `~/InnovationCommunities/.runtime/h2o-lightning-4b`):
+
+```sh
+python3 simulation/scripts/run_tars.py --user <user> --setup-only
+```
+
+Sync from QGIS, run all three 38,000-agent live scenarios on a chosen GPU, and pull recordings back locally:
+
+```sh
+python3 simulation/scripts/run_tars.py \
+  --user <user> \
+  --gpu 0 \
+  --sync-qgis \
+  --use-qgis-density \
+  --local-out data/runs-live \
+  --scenarios baseline,open_boulevard,connected_mixed_use
+```
+
+Key `run_tars.py` flags:
+- `--gpu <N>` — GPU index on TARS (default `1`, or `TARS_GPU` env var)
+- `--local-out <dir>` — local destination directory relative to `simulation/` (default `data/runs`; use `data/runs-live` to keep demo runs separate)
+- `--runtime-dir <path>` — override remote H2O runtime path (e.g. if installed outside `~/InnovationCommunities/.runtime/`)
+- `--sync-qgis` & `--use-qgis-density` — sync worlds on TARS directly from `street_networks.gpkg` and apply QGIS building/portal/parameter densities
+- `--probe-only` — quick 6-template live model smoke test without running full 24h scenarios
+- `--scenarios <csv>` — subset of `baseline,open_boulevard,connected_mixed_use`
+
+---
+
+## Frontend 3D Application
+
+Interactive 3D web viewer built with **Vite + Three.js + Takram Atmosphere**. The browser plays back recorded runs with three views: **Map** (animated 4,000-agent sample, heatmaps, Dark Canvas land-use coloring with separated Agents/Buildings legend, and 1:1 QGIS North Campus & planned tree rendering), **Analytics** (full 38,000-agent scenario KPIs, hourly curves, and encounter matrices), and **Decisions** (recorded H2O-Lightning-4B prompts, option probabilities, and selected actions).
+
+### Prerequisites
+
+- Node.js 22+
+- Python 3.12+ (automatically runs `frontend/scripts/export_app_data.py` during `predev` and `prebuild`, auto-syncing from `simulation/data/qgis/street_networks.gpkg` if derived JSONs are absent and packaging `frontend/public/data/bundle.json.gz`)
+
+### Run Locally
 
 ```sh
 cd frontend
@@ -88,19 +237,20 @@ npm ci
 npm run dev
 ```
 
-Or create and preview a local production build:
+Open `http://127.0.0.1:4176/` in your browser.
+
+### Build, Preview & Validate
 
 ```sh
 cd frontend
-npm ci
 npm run build
 npm run preview
+python3 scripts/validate_app.py --static-only
 ```
 
-Then open `http://127.0.0.1:4176/` in your browser.
+Omit `--static-only` to also run the headless Google Chrome WebGL2 audit (requires `Pillow` and `websockets` from `simulation/requirements.txt`).
 
-- Build the viewer and run its checks. [Frontend guide](frontend/README.md)
-- Rebuild the worlds, run locally with heuristic choices, validate the recordings, or run the decision model on MIT Media Lab’s TARS GPU server. [Simulation guide](simulation/README.md)
+---
 
 ## Maintainer
 

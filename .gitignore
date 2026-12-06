@@ -28,10 +28,11 @@ simulation/data/runs-live/
 *.qgs~
 *_attachments.zip
 
-# Derived simulation build artifacts (regenerated from simulation/data/qgis/street_networks.gpkg)
+# Ephemeral simulation build artifacts (materialized in /tmp from simulation/data/qgis/street_networks.gpkg)
 simulation/data/world_*.json
 simulation/data/context_surroundings.json
 simulation/data/population_from_qgis.json
+simulation/data/population_spec.json
 
 # Local documentation & presentation slides (not tracked in GitHub)
 docs/

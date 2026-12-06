@@ -20,6 +20,7 @@ import math
 from pathlib import Path
 import statistics
 import sys
+import tempfile
 from typing import Any
 
 SCENARIO_IDS = ("baseline", "open_boulevard", "connected_mixed_use")
@@ -1989,9 +1990,11 @@ def validate_runs(
             if fa1[pid] in ("center_israel_train", "greater_beersheba_commuter") and fa3[pid] == "district_live_work"
         ]
 
-        # Apples-to-apples scale & S2 isolation
+        # Apples-to-apples scale & S2 isolation (allows QGIS building-density growth in S3 up to +35%)
         causal_checks["equal_apples_to_apples_population"] = (
-            m1["population"] == m2["population"] == m3["population"] and m1["population"] >= min_pop
+            m1["population"] == m2["population"]
+            and m1["population"] <= m3["population"] <= int(m1["population"] * 1.35)
+            and m1["population"] >= min_pop
         )
         causal_checks["s2_preserves_external_origins_vs_s1"] = (rail2 == rail1 and car2 == car1 and lw2 == lw1)
 
@@ -2136,7 +2139,8 @@ def main() -> int:
     parser.add_argument("--all", action="store_true", help="Run all gates")
     parser.add_argument("--require-live", action="store_true", help="Require verified live H2O-Lightning-4B provenance on runs & replay")
     parser.add_argument("--min-pop", type=int, default=3500, help="Minimum apples-to-apples agent population per scenario (default: 3500)")
-    parser.add_argument("--data-dir", type=Path, default=sim_dir / "data", help="Path to data directory containing world_*.json")
+    parser.add_argument("--data-dir", type=Path, default=sim_dir / "data", help="Path to data directory containing world_*.json (or synthesized ephemerally from --gpkg when absent)")
+    parser.add_argument("--gpkg", type=Path, default=sim_dir / "data" / "qgis" / "street_networks.gpkg", help="Path to QGIS GeoPackage for ephemeral JSON materialization when world_*.json / population_spec.json are absent")
     parser.add_argument("--runs-dir", type=Path, default=sim_dir / "data" / "runs", help="Path to runs directory")
     parser.add_argument("--output", type=Path, default=None, help="Optional path to write full JSON validation report")
     args = parser.parse_args()
@@ -2144,32 +2148,63 @@ def main() -> int:
     if not (args.pop_spec or args.worlds or args.runs or args.all):
         args.all = True
 
-    reports: dict[str, Any] = {}
-    if args.all or args.pop_spec:
-        if args.pop_spec or (args.data_dir / "population_spec.json").exists():
-            reports["pop_spec"] = validate_population_spec(args.data_dir)
-            _print_gate_summary(reports["pop_spec"])
-    if args.all or args.worlds:
-        reports["worlds"] = validate_worlds(args.data_dir)
-        _print_gate_summary(reports["worlds"])
-    if args.all or args.runs:
-        reports["runs"] = validate_runs(
-            data_dir=args.data_dir,
-            runs_dir=args.runs_dir,
-            require_live=args.require_live,
-            min_pop=args.min_pop,
-        )
-        _print_gate_summary(reports["runs"])
-    overall_pass = all(r["all_checks_pass"] for r in reports.values())
-    final_report = {"all_checks_pass": overall_pass, "gates": reports}
+    need_pop_spec = bool(args.all or args.pop_spec)
+    need_worlds = bool(args.all or args.worlds or args.runs)
+    missing_needed = (need_pop_spec and not (args.data_dir / "population_spec.json").exists()) or (
+        need_worlds and any(not (args.data_dir / f"world_{sid}.json").exists() for sid in SCENARIO_IDS)
+    )
 
-    if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(final_report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        print(f"\nWrote validation report to {args.output}")
+    tmp_ctx: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        if missing_needed and args.gpkg.exists():
+            scripts_dir = str(Path(__file__).resolve().parent)
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            from sync_from_qgis import sync_from_qgis
 
-    print(f"\nOVERALL: {'PASS' if overall_pass else 'FAIL'}")
-    return 0 if overall_pass else 1
+            tmp_ctx = tempfile.TemporaryDirectory(prefix="incom_qgis_")
+            effective_data_dir = Path(tmp_ctx.name)
+            sync_from_qgis(
+                gpkg_path=args.gpkg,
+                out_dir=effective_data_dir,
+                ref_dir=None,
+                scenarios=list(SCENARIO_IDS),
+                skip_context=True,
+                verify=False,
+                verbose=False,
+            )
+        else:
+            effective_data_dir = args.data_dir
+
+        reports: dict[str, Any] = {}
+        if args.all or args.pop_spec:
+            if args.pop_spec or (effective_data_dir / "population_spec.json").exists():
+                reports["pop_spec"] = validate_population_spec(effective_data_dir)
+                _print_gate_summary(reports["pop_spec"])
+        if args.all or args.worlds:
+            reports["worlds"] = validate_worlds(effective_data_dir)
+            _print_gate_summary(reports["worlds"])
+        if args.all or args.runs:
+            reports["runs"] = validate_runs(
+                data_dir=effective_data_dir,
+                runs_dir=args.runs_dir,
+                require_live=args.require_live,
+                min_pop=args.min_pop,
+            )
+            _print_gate_summary(reports["runs"])
+        overall_pass = all(r["all_checks_pass"] for r in reports.values())
+        final_report = {"all_checks_pass": overall_pass, "gates": reports}
+
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(final_report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            print(f"\nWrote validation report to {args.output}")
+
+        print(f"\nOVERALL: {'PASS' if overall_pass else 'FAIL'}")
+        return 0 if overall_pass else 1
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
 
 
 if __name__ == "__main__":

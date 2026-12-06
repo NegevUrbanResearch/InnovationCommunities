@@ -154,14 +154,15 @@ def main() -> int:
     )
     parser.add_argument(
         "--sync-qgis",
-        action="store_true",
-        help="Rebuild simulation/data world JSONs, context, and population_from_qgis.json from QGIS GeoPackage locally before syncing to TARS.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Forward --sync-qgis to remote simulate.py so TARS materializes & auto-cleans ephemeral JSONs from data/qgis/street_networks.gpkg (default: enabled; pass --no-sync-qgis to disable).",
     )
     parser.add_argument(
         "--gpkg",
-        type=Path,
-        default=SIM_DIR / "data" / "qgis" / "street_networks.gpkg",
-        help="Path to QGIS GeoPackage when --sync-qgis is enabled.",
+        type=str,
+        default=None,
+        help="Optional GeoPackage path on TARS (relative to simulation/ or absolute) forwarded to remote simulate.py --gpkg.",
     )
     parser.add_argument(
         "--use-qgis-density",
@@ -188,37 +189,6 @@ def main() -> int:
     t_total = time.perf_counter()
 
     scenarios = [s.strip() for s in args.scenarios.split(",") if s.strip()]
-    missing_worlds = [
-        sc for sc in scenarios if not (SIM_DIR / "data" / f"world_{sc}.json").exists()
-    ]
-    need_qgis_sync = args.sync_qgis or (
-        not args.setup_only
-        and not args.probe_only
-        and bool(missing_worlds)
-        and args.gpkg.exists()
-    )
-    if need_qgis_sync:
-        if args.sync_qgis:
-            print("=== Step 0: Syncing worlds & population density from QGIS GeoPackage ===", flush=True)
-        else:
-            print(
-                f"=== Step 0: Missing local world JSON(s) {missing_worlds}; auto-syncing from QGIS GeoPackage ===",
-                flush=True,
-            )
-        sync_script = SIM_DIR / "scripts" / "sync_from_qgis.py"
-        _run_cmd(
-            [
-                sys.executable,
-                str(sync_script),
-                "--gpkg",
-                str(args.gpkg),
-                "--out-dir",
-                str(SIM_DIR / "data"),
-                "--scenarios",
-                args.scenarios,
-                "--verify",
-            ]
-        )
 
     if not args.skip_sync:
         print("=== Step 1: Syncing InnovationCommunities/simulation to TARS ===", flush=True)
@@ -278,6 +248,16 @@ def main() -> int:
                     sim_parts.extend(["--visual-sample", str(args.visual_sample)])
                 if args.infill_bonus is not None:
                     sim_parts.extend(["--infill-bonus", str(args.infill_bonus)])
+                if args.sync_qgis:
+                    sim_parts.append("--sync-qgis")
+                if args.gpkg is not None:
+                    gpkg_arg = args.gpkg
+                    if not gpkg_arg.startswith("/"):
+                        if gpkg_arg.startswith("simulation/"):
+                            gpkg_arg = f"{remote_dir}/{gpkg_arg}"
+                        else:
+                            gpkg_arg = f"{remote_sim_dir}/{gpkg_arg}"
+                    sim_parts.extend(["--gpkg", shlex.quote(gpkg_arg)])
                 if args.use_qgis_density:
                     sim_parts.append("--use-qgis-density")
                 if args.extra_sim_args.strip():

@@ -30,6 +30,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -1095,33 +1096,10 @@ def compute_camera_presets_v5(world_s3: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _ensure_synced_from_qgis(data_dir: Path, gpkg_path: Path | None) -> None:
-    """Auto-sync derived world_*.json and context_surroundings.json from QGIS if missing."""
-    required = [data_dir / f"world_{sc_id}.json" for sc_id, _, _, _ in SCENARIO_ORDER]
-    required.append(data_dir / "context_surroundings.json")
-    missing = [p for p in required if not p.exists()]
-    if not missing:
-        return
-
+def _sync_qgis_into_dir(out_dir: Path, gpkg_path: Path) -> None:
+    """Run sync_from_qgis into `out_dir` (direct import if numpy available, else venv subprocess)."""
     repo_root = Path(__file__).resolve().parents[2]
     sync_script = repo_root / "simulation" / "scripts" / "sync_from_qgis.py"
-    effective_gpkg = gpkg_path
-    if effective_gpkg is None or not effective_gpkg.exists():
-        for cand in (
-            data_dir / "qgis" / "street_networks.gpkg",
-            repo_root / "simulation" / "data" / "qgis" / "street_networks.gpkg",
-        ):
-            if cand.exists():
-                effective_gpkg = cand
-                break
-    if effective_gpkg is None or not effective_gpkg.exists() or not sync_script.exists():
-        return
-
-    print(
-        f"[export_app_data] Missing {[p.name for p in missing]} in {data_dir}; "
-        f"auto-syncing from {effective_gpkg}...",
-        flush=True,
-    )
     sim_scripts_dir = str(sync_script.parent)
     try:
         if sim_scripts_dir not in sys.path:
@@ -1129,8 +1107,8 @@ def _ensure_synced_from_qgis(data_dir: Path, gpkg_path: Path | None) -> None:
         from sync_from_qgis import sync_from_qgis
 
         sync_from_qgis(
-            gpkg_path=effective_gpkg,
-            out_dir=data_dir,
+            gpkg_path=gpkg_path,
+            out_dir=out_dir,
             ref_dir=None,
             scenarios=[sc_id for sc_id, _, _, _ in SCENARIO_ORDER],
             skip_context=False,
@@ -1148,9 +1126,9 @@ def _ensure_synced_from_qgis(data_dir: Path, gpkg_path: Path | None) -> None:
             py_exe,
             str(sync_script),
             "--gpkg",
-            str(effective_gpkg),
+            str(gpkg_path),
             "--out-dir",
-            str(data_dir),
+            str(out_dir),
             "--quiet",
         ],
         check=True,
@@ -1166,26 +1144,56 @@ def build_v6_bundle(
     max_sparks: int = 6000,
     max_timeline_decisions: int = 1800,
 ) -> dict[str, Any]:
-    if gpkg_path is None:
-        cand_gpkg = data_dir / "qgis" / "street_networks.gpkg"
-        gpkg_path = cand_gpkg if cand_gpkg.exists() else None
-    _ensure_synced_from_qgis(data_dir, gpkg_path)
-    worlds: dict[str, dict[str, Any]] = {}
-    for sc_id, _, _, _ in SCENARIO_ORDER:
-        wpath = data_dir / f"world_{sc_id}.json"
-        if not wpath.exists():
-            raise FileNotFoundError(f"Missing world file: {wpath}")
-        worlds[sc_id] = json.loads(wpath.read_text(encoding="utf-8"))
+    repo_root = Path(__file__).resolve().parents[2]
+    if gpkg_path is None or not gpkg_path.exists():
+        for cand in (
+            data_dir / "qgis" / "street_networks.gpkg",
+            repo_root / "simulation" / "data" / "qgis" / "street_networks.gpkg",
+        ):
+            if cand.exists():
+                gpkg_path = cand
+                break
+        else:
+            gpkg_path = None
 
-    pop_spec_path = data_dir / "population_spec.json"
-    pop_spec: dict[str, Any] | None = None
-    if pop_spec_path.exists():
-        try:
-            pop_spec = json.loads(pop_spec_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            pop_spec = None
+    required = [data_dir / f"world_{sc_id}.json" for sc_id, _, _, _ in SCENARIO_ORDER]
+    required.extend([data_dir / "context_surroundings.json", data_dir / "population_spec.json"])
+    missing = [p for p in required if not p.exists()]
 
-    context_buildings, district_boundary = load_context_surroundings(data_dir, worlds["connected_mixed_use"])
+    tmp_ctx: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        if missing and gpkg_path is not None and gpkg_path.exists():
+            tmp_ctx = tempfile.TemporaryDirectory(prefix="incom_qgis_")
+            effective_data_dir = Path(tmp_ctx.name)
+            print(
+                f"[export_app_data] Materializing ephemeral QGIS JSONs into {effective_data_dir} from {gpkg_path}...",
+                flush=True,
+            )
+            _sync_qgis_into_dir(effective_data_dir, gpkg_path)
+        else:
+            effective_data_dir = data_dir
+
+        worlds: dict[str, dict[str, Any]] = {}
+        for sc_id, _, _, _ in SCENARIO_ORDER:
+            wpath = effective_data_dir / f"world_{sc_id}.json"
+            if not wpath.exists():
+                raise FileNotFoundError(f"Missing world file: {wpath}")
+            worlds[sc_id] = json.loads(wpath.read_text(encoding="utf-8"))
+
+        pop_spec_path = effective_data_dir / "population_spec.json"
+        pop_spec: dict[str, Any] | None = None
+        if pop_spec_path.exists():
+            try:
+                pop_spec = json.loads(pop_spec_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                pop_spec = None
+
+        context_buildings, district_boundary = load_context_surroundings(
+            effective_data_dir, worlds["connected_mixed_use"]
+        )
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
 
     base_world = worlds["baseline"]
     base_bldg_ids: set[str] = set()

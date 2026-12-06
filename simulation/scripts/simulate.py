@@ -18,6 +18,7 @@ import json
 import math
 import random
 import sys
+import tempfile
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -2257,8 +2258,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--population-spec",
         type=Path,
-        default=SIM_DIR / "data" / "population_spec.json",
-        help="Path to cited real-world population_spec.json (used by default when present).",
+        default=None,
+        help="Optional explicit path to population_spec.json (defaults to ephemeral/data-dir population_spec.json synthesized from QGIS).",
     )
     parser.add_argument(
         "--population",
@@ -2311,7 +2312,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--sync-qgis",
         action="store_true",
-        help="Rebuild world_*.json, context_surroundings.json, and population_from_qgis.json from QGIS GeoPackage before simulating.",
+        help="Sync world_*.json, context_surroundings.json, population_spec.json, and population_from_qgis.json from QGIS GeoPackage into an ephemeral temp directory before simulating (auto-cleaned on exit).",
     )
     parser.add_argument(
         "--gpkg",
@@ -2331,47 +2332,67 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     scenarios = list(SCENARIO_IDS) if args.scenario == "all" else [args.scenario]
 
-    if args.sync_qgis:
-        from sync_from_qgis import sync_from_qgis
+    missing_world = any(not (args.data_dir / f"world_{sid}.json").exists() for sid in scenarios)
+    use_ephemeral_qgis = args.sync_qgis or (missing_world and args.gpkg.exists())
 
-        print(
-            f"[simulate] --sync-qgis enabled: syncing {scenarios} from {args.gpkg} -> {args.data_dir}",
-            flush=True,
-        )
-        sync_from_qgis(
-            gpkg_path=args.gpkg,
-            out_dir=args.data_dir,
-            ref_dir=None,
-            scenarios=scenarios,
-            skip_context=False,
-            verify=True,
-            verbose=True,
-        )
+    tmp_ctx: Optional[tempfile.TemporaryDirectory[str]] = None
+    try:
+        if use_ephemeral_qgis:
+            from sync_from_qgis import sync_from_qgis
 
-    pop_spec = load_population_spec(args.population_spec)
-    qgis_pop_path = args.data_dir / "population_from_qgis.json"
-    for sid in scenarios:
-        world_path = args.data_dir / f"world_{sid}.json"
-        if not world_path.exists():
-            raise FileNotFoundError(f"World file not found: {world_path}")
-        run_scenario(
-            scenario_id=sid,
-            world_path=world_path,
-            out_dir=args.out_dir,
-            engine=args.engine,
-            endpoint=args.endpoint,
-            base_population=args.population,
-            infill_bonus=args.infill_bonus,
-            pop_spec=pop_spec,
-            visual_sample_size=args.visual_sample,
-            seed=args.seed,
-            step_s=args.step_s,
-            max_replay_events=args.max_replay_events,
-            allow_fallback=args.allow_fallback,
-            use_qgis_density=args.use_qgis_density,
-            qgis_pop_path=qgis_pop_path if qgis_pop_path.exists() else None,
-        )
-    return 0
+            tmp_ctx = tempfile.TemporaryDirectory(prefix="incom_qgis_")
+            effective_data_dir = Path(tmp_ctx.name)
+            reason = "--sync-qgis enabled" if args.sync_qgis else "world JSON(s) absent in --data-dir"
+            print(
+                f"[simulate] {reason}: syncing {scenarios} from {args.gpkg} -> ephemeral {effective_data_dir}",
+                flush=True,
+            )
+            sync_from_qgis(
+                gpkg_path=args.gpkg,
+                out_dir=effective_data_dir,
+                ref_dir=None,
+                scenarios=scenarios,
+                skip_context=True,
+                verify=True,
+                verbose=True,
+            )
+        else:
+            effective_data_dir = args.data_dir
+
+        pop_spec_path = args.population_spec
+        if pop_spec_path is None:
+            cand_spec = effective_data_dir / "population_spec.json"
+            if cand_spec.exists():
+                pop_spec_path = cand_spec
+            elif (args.data_dir / "population_spec.json").exists():
+                pop_spec_path = args.data_dir / "population_spec.json"
+        pop_spec = load_population_spec(pop_spec_path)
+        qgis_pop_path = effective_data_dir / "population_from_qgis.json"
+        for sid in scenarios:
+            world_path = effective_data_dir / f"world_{sid}.json"
+            if not world_path.exists():
+                raise FileNotFoundError(f"World file not found: {world_path}")
+            run_scenario(
+                scenario_id=sid,
+                world_path=world_path,
+                out_dir=args.out_dir,
+                engine=args.engine,
+                endpoint=args.endpoint,
+                base_population=args.population,
+                infill_bonus=args.infill_bonus,
+                pop_spec=pop_spec,
+                visual_sample_size=args.visual_sample,
+                seed=args.seed,
+                step_s=args.step_s,
+                max_replay_events=args.max_replay_events,
+                allow_fallback=args.allow_fallback,
+                use_qgis_density=args.use_qgis_density,
+                qgis_pop_path=qgis_pop_path if qgis_pop_path.exists() else None,
+            )
+        return 0
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
 
 
 if __name__ == "__main__":

@@ -4,9 +4,9 @@
   "label": "Borderless Mixed-Use Innovation District",
   "subtitle": "All perimeter fences removed, 4 new perpendicular shaded railway crossings, and street-aligned mixed-use residential/commercial/kindergarten infill",
   "seed": 42,
-  "population": 38000,
+  "population": 38754,
   "population_visualized": 4000,
-  "visual_scale_factor": 9.5,
+  "visual_scale_factor": 9.69,
   "population_sources": [
     {
       "id": "bgu_facts",
@@ -135,25 +135,25 @@
     "gavyam_worker": 4000,
     "soroka_staff": 4100,
     "soroka_visitor": 6100,
-    "district_resident": 7500
+    "district_resident": 8254
   },
   "simulated_hours": 24,
   "step_seconds": 10,
   "frame_interval_s": 30,
-  "wall_seconds": 532.25,
+  "wall_seconds": 518.8,
   "kpis": {
-    "total_trips": 201306,
-    "total_poi_visits": 209440,
-    "total_bgu_soroka_crossings": 30845,
-    "total_bgu_gavyam_crossings": 28594,
-    "total_encounters": 152062,
-    "cross_community_encounters": 67936,
-    "cross_community_share": 0.4468,
-    "mean_trip_shade": 0.6418,
-    "mean_gate_delay_s": 0.3,
-    "mean_walk_distance_m": 581.5,
-    "evening_outdoor_activity_share": 0.3033,
-    "infill_poi_visits": 113603
+    "total_trips": 215811,
+    "total_poi_visits": 233104,
+    "total_bgu_soroka_crossings": 29129,
+    "total_bgu_gavyam_crossings": 43789,
+    "total_encounters": 170871,
+    "cross_community_encounters": 84481,
+    "cross_community_share": 0.4944,
+    "mean_trip_shade": 0.5978,
+    "mean_gate_delay_s": 0.38,
+    "mean_walk_distance_m": 656.7,
+    "evening_outdoor_activity_share": 0.3296,
+    "infill_poi_visits": 125872
   },
   "commute_analysis": {
     "origin_buckets": [
@@ -163,61 +163,61 @@
       "district_live_work"
     ],
     "counts_by_origin": {
-      "center_israel_train": 2660,
-      "greater_beersheba_commuter": 15499,
-      "adjacent_neighborhood_b": 10339,
-      "district_live_work": 9502
+      "center_israel_train": 1755,
+      "greater_beersheba_commuter": 12450,
+      "adjacent_neighborhood_b": 9394,
+      "district_live_work": 15155
     },
     "shares_by_origin": {
-      "center_israel_train": 0.07,
-      "greater_beersheba_commuter": 0.4079,
-      "adjacent_neighborhood_b": 0.2721,
-      "district_live_work": 0.25
+      "center_israel_train": 0.0453,
+      "greater_beersheba_commuter": 0.3213,
+      "adjacent_neighborhood_b": 0.2424,
+      "district_live_work": 0.391
     },
     "by_origin_and_archetype": {
       "center_israel_train": {
-        "bgu_student": 1257,
-        "bgu_faculty": 402,
-        "gavyam_worker": 546,
-        "soroka_staff": 187,
+        "bgu_student": 788,
+        "bgu_faculty": 278,
+        "gavyam_worker": 281,
+        "soroka_staff": 140,
         "soroka_visitor": 268,
         "district_resident": 0
       },
       "greater_beersheba_commuter": {
-        "bgu_student": 3604,
-        "bgu_faculty": 1637,
-        "gavyam_worker": 1980,
-        "soroka_staff": 2589,
+        "bgu_student": 2380,
+        "bgu_faculty": 1313,
+        "gavyam_worker": 1457,
+        "soroka_staff": 2139,
         "soroka_visitor": 5161,
-        "district_resident": 528
+        "district_resident": 0
       },
       "adjacent_neighborhood_b": {
-        "bgu_student": 4229,
-        "bgu_faculty": 355,
-        "gavyam_worker": 272,
-        "soroka_staff": 553,
+        "bgu_student": 3814,
+        "bgu_faculty": 317,
+        "gavyam_worker": 234,
+        "soroka_staff": 504,
         "soroka_visitor": 671,
-        "district_resident": 4259
+        "district_resident": 3854
       },
       "district_live_work": {
-        "bgu_student": 4110,
-        "bgu_faculty": 706,
-        "gavyam_worker": 1202,
-        "soroka_staff": 771,
+        "bgu_student": 6218,
+        "bgu_faculty": 1192,
+        "gavyam_worker": 2028,
+        "soroka_staff": 1317,
         "soroka_visitor": 0,
-        "district_resident": 2713
+        "district_resident": 4400
       }
     },
-    "external_commute_share": 0.4779,
-    "live_work_share": 0.2501,
-    "daily_rail_commute_trips": 5342,
-    "daily_car_bus_commute_trips": 30947,
-    "daily_external_commute_trips": 36289,
-    "rail_commuters_vs_baseline_pct": -30.0,
-    "external_commutes_saved_vs_baseline": 12386,
-    "district_self_containment_share": 0.5956,
-    "post_work_stay_rate_external": 0.6783,
-    "post_work_stay_rate_live_work": 0.7935
+    "external_commute_share": 0.3665,
+    "live_work_share": 0.3911,
+    "daily_rail_commute_trips": 3517,
+    "daily_car_bus_commute_trips": 24862,
+    "daily_external_commute_trips": 28379,
+    "rail_commuters_vs_baseline_pct": -53.82,
+    "external_commutes_saved_vs_baseline": 20776,
+    "district_self_containment_share": 0.7122,
+    "post_work_stay_rate_external": 0.679,
+    "post_work_stay_rate_live_work": 0.7836
   },
   "featured_agents": [
     {
@@ -301,52 +301,52 @@
     },
     {
       "hour": 1,
-      "active_outdoor": 51,
-      "bgu_soroka_crossings": 80,
+      "active_outdoor": 55,
+      "bgu_soroka_crossings": 153,
       "bgu_gavyam_crossings": 0,
-      "poi_visits": 219,
-      "encounters": 124,
+      "poi_visits": 201,
+      "encounters": 125,
       "cross_community_encounters": 0,
-      "mean_shade": 0.6641,
+      "mean_shade": 0.6213,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
       "external_departures": 0
     },
     {
       "hour": 2,
-      "active_outdoor": 78,
-      "bgu_soroka_crossings": 107,
+      "active_outdoor": 81,
+      "bgu_soroka_crossings": 212,
       "bgu_gavyam_crossings": 0,
-      "poi_visits": 383,
-      "encounters": 176,
+      "poi_visits": 365,
+      "encounters": 179,
       "cross_community_encounters": 0,
-      "mean_shade": 0.6645,
+      "mean_shade": 0.6069,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
       "external_departures": 0
     },
     {
       "hour": 3,
-      "active_outdoor": 82,
-      "bgu_soroka_crossings": 126,
-      "bgu_gavyam_crossings": 0,
-      "poi_visits": 400,
-      "encounters": 203,
+      "active_outdoor": 84,
+      "bgu_soroka_crossings": 248,
+      "bgu_gavyam_crossings": 4,
+      "poi_visits": 362,
+      "encounters": 174,
       "cross_community_encounters": 0,
-      "mean_shade": 0.6696,
+      "mean_shade": 0.6278,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
       "external_departures": 0
     },
     {
       "hour": 4,
-      "active_outdoor": 53,
-      "bgu_soroka_crossings": 76,
+      "active_outdoor": 67,
+      "bgu_soroka_crossings": 156,
       "bgu_gavyam_crossings": 0,
-      "poi_visits": 302,
-      "encounters": 111,
+      "poi_visits": 303,
+      "encounters": 135,
       "cross_community_encounters": 0,
-      "mean_shade": 0.6634,
+      "mean_shade": 0.6062,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
       "external_departures": 0
@@ -354,249 +354,249 @@
     {
       "hour": 5,
       "active_outdoor": 3,
-      "bgu_soroka_crossings": 8,
+      "bgu_soroka_crossings": 10,
       "bgu_gavyam_crossings": 0,
-      "poi_visits": 27,
-      "encounters": 0,
+      "poi_visits": 36,
+      "encounters": 2,
       "cross_community_encounters": 0,
-      "mean_shade": 0.6253,
+      "mean_shade": 0.5856,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
       "external_departures": 0
     },
     {
       "hour": 6,
-      "active_outdoor": 171,
-      "bgu_soroka_crossings": 265,
-      "bgu_gavyam_crossings": 121,
-      "poi_visits": 439,
-      "encounters": 196,
+      "active_outdoor": 168,
+      "bgu_soroka_crossings": 301,
+      "bgu_gavyam_crossings": 166,
+      "poi_visits": 398,
+      "encounters": 194,
       "cross_community_encounters": 0,
-      "mean_shade": 0.5437,
+      "mean_shade": 0.4928,
       "mean_delay_s": 0.0,
-      "external_arrivals": 634,
-      "external_departures": 78
+      "external_arrivals": 518,
+      "external_departures": 54
     },
     {
       "hour": 7,
-      "active_outdoor": 1269,
-      "bgu_soroka_crossings": 1394,
-      "bgu_gavyam_crossings": 877,
-      "poi_visits": 4113,
-      "encounters": 2230,
-      "cross_community_encounters": 611,
-      "mean_shade": 0.577,
-      "mean_delay_s": 0.05,
-      "external_arrivals": 1605,
-      "external_departures": 491
+      "active_outdoor": 1377,
+      "bgu_soroka_crossings": 1649,
+      "bgu_gavyam_crossings": 1215,
+      "poi_visits": 4471,
+      "encounters": 2601,
+      "cross_community_encounters": 731,
+      "mean_shade": 0.5477,
+      "mean_delay_s": 0.0,
+      "external_arrivals": 1274,
+      "external_departures": 401
     },
     {
       "hour": 8,
-      "active_outdoor": 4531,
-      "bgu_soroka_crossings": 2406,
-      "bgu_gavyam_crossings": 4978,
-      "poi_visits": 14304,
-      "encounters": 9806,
-      "cross_community_encounters": 5820,
-      "mean_shade": 0.619,
-      "mean_delay_s": 0.04,
-      "external_arrivals": 6018,
+      "active_outdoor": 5255,
+      "bgu_soroka_crossings": 1662,
+      "bgu_gavyam_crossings": 7219,
+      "poi_visits": 16269,
+      "encounters": 11493,
+      "cross_community_encounters": 7258,
+      "mean_shade": 0.5829,
+      "mean_delay_s": 0.18,
+      "external_arrivals": 4182,
       "external_departures": 0
     },
     {
       "hour": 9,
-      "active_outdoor": 4153,
-      "bgu_soroka_crossings": 2338,
-      "bgu_gavyam_crossings": 4082,
-      "poi_visits": 17801,
-      "encounters": 9367,
-      "cross_community_encounters": 4321,
-      "mean_shade": 0.6483,
-      "mean_delay_s": 0.42,
-      "external_arrivals": 3703,
+      "active_outdoor": 4466,
+      "bgu_soroka_crossings": 1255,
+      "bgu_gavyam_crossings": 6070,
+      "poi_visits": 18821,
+      "encounters": 9894,
+      "cross_community_encounters": 4621,
+      "mean_shade": 0.6001,
+      "mean_delay_s": 0.56,
+      "external_arrivals": 2650,
       "external_departures": 0
     },
     {
       "hour": 10,
-      "active_outdoor": 2339,
-      "bgu_soroka_crossings": 1575,
-      "bgu_gavyam_crossings": 1336,
-      "poi_visits": 10554,
-      "encounters": 5501,
-      "cross_community_encounters": 1231,
-      "mean_shade": 0.6504,
+      "active_outdoor": 2399,
+      "bgu_soroka_crossings": 1282,
+      "bgu_gavyam_crossings": 1731,
+      "poi_visits": 10833,
+      "encounters": 5717,
+      "cross_community_encounters": 1210,
+      "mean_shade": 0.6021,
       "mean_delay_s": 0.0,
-      "external_arrivals": 713,
-      "external_departures": 159
+      "external_arrivals": 579,
+      "external_departures": 135
     },
     {
       "hour": 11,
-      "active_outdoor": 2072,
-      "bgu_soroka_crossings": 1713,
-      "bgu_gavyam_crossings": 827,
-      "poi_visits": 8715,
-      "encounters": 4856,
-      "cross_community_encounters": 1073,
-      "mean_shade": 0.6518,
+      "active_outdoor": 2081,
+      "bgu_soroka_crossings": 1626,
+      "bgu_gavyam_crossings": 1110,
+      "poi_visits": 8871,
+      "encounters": 4901,
+      "cross_community_encounters": 1144,
+      "mean_shade": 0.5946,
       "mean_delay_s": 0.01,
-      "external_arrivals": 563,
-      "external_departures": 404
+      "external_arrivals": 496,
+      "external_departures": 405
     },
     {
       "hour": 12,
-      "active_outdoor": 4755,
-      "bgu_soroka_crossings": 1981,
-      "bgu_gavyam_crossings": 300,
-      "poi_visits": 19436,
-      "encounters": 12570,
-      "cross_community_encounters": 5956,
-      "mean_shade": 0.6497,
-      "mean_delay_s": 0.01,
-      "external_arrivals": 624,
-      "external_departures": 666
+      "active_outdoor": 5004,
+      "bgu_soroka_crossings": 2331,
+      "bgu_gavyam_crossings": 1334,
+      "poi_visits": 19726,
+      "encounters": 12514,
+      "cross_community_encounters": 6145,
+      "mean_shade": 0.6071,
+      "mean_delay_s": 0.0,
+      "external_arrivals": 516,
+      "external_departures": 462
     },
     {
       "hour": 13,
-      "active_outdoor": 6282,
-      "bgu_soroka_crossings": 3050,
-      "bgu_gavyam_crossings": 2038,
-      "poi_visits": 29625,
-      "encounters": 17439,
-      "cross_community_encounters": 8472,
-      "mean_shade": 0.6769,
-      "mean_delay_s": 1.89,
-      "external_arrivals": 545,
-      "external_departures": 624
+      "active_outdoor": 7017,
+      "bgu_soroka_crossings": 3163,
+      "bgu_gavyam_crossings": 3974,
+      "poi_visits": 32408,
+      "encounters": 18539,
+      "cross_community_encounters": 9773,
+      "mean_shade": 0.6332,
+      "mean_delay_s": 2.21,
+      "external_arrivals": 495,
+      "external_departures": 490
     },
     {
       "hour": 14,
-      "active_outdoor": 2626,
-      "bgu_soroka_crossings": 2151,
-      "bgu_gavyam_crossings": 1747,
-      "poi_visits": 13760,
-      "encounters": 6415,
-      "cross_community_encounters": 2335,
-      "mean_shade": 0.6616,
-      "mean_delay_s": 0.0,
-      "external_arrivals": 1122,
-      "external_departures": 610
+      "active_outdoor": 2993,
+      "bgu_soroka_crossings": 2138,
+      "bgu_gavyam_crossings": 2916,
+      "poi_visits": 15887,
+      "encounters": 7248,
+      "cross_community_encounters": 2988,
+      "mean_shade": 0.6122,
+      "mean_delay_s": 0.03,
+      "external_arrivals": 996,
+      "external_departures": 529
     },
     {
       "hour": 15,
-      "active_outdoor": 2362,
-      "bgu_soroka_crossings": 2583,
-      "bgu_gavyam_crossings": 1118,
-      "poi_visits": 8209,
-      "encounters": 5437,
-      "cross_community_encounters": 1047,
-      "mean_shade": 0.6442,
+      "active_outdoor": 2438,
+      "bgu_soroka_crossings": 2767,
+      "bgu_gavyam_crossings": 1558,
+      "poi_visits": 8581,
+      "encounters": 5544,
+      "cross_community_encounters": 1164,
+      "mean_shade": 0.5755,
       "mean_delay_s": 0.0,
-      "external_arrivals": 826,
-      "external_departures": 1349
+      "external_arrivals": 822,
+      "external_departures": 1168
     },
     {
       "hour": 16,
-      "active_outdoor": 3686,
-      "bgu_soroka_crossings": 1662,
-      "bgu_gavyam_crossings": 1473,
-      "poi_visits": 13382,
-      "encounters": 9470,
-      "cross_community_encounters": 3162,
-      "mean_shade": 0.6597,
-      "mean_delay_s": 0.0,
-      "external_arrivals": 527,
-      "external_departures": 1511
+      "active_outdoor": 4043,
+      "bgu_soroka_crossings": 1636,
+      "bgu_gavyam_crossings": 2041,
+      "poi_visits": 14041,
+      "encounters": 10061,
+      "cross_community_encounters": 3814,
+      "mean_shade": 0.6092,
+      "mean_delay_s": 0.01,
+      "external_arrivals": 489,
+      "external_departures": 1184
     },
     {
       "hour": 17,
-      "active_outdoor": 6637,
-      "bgu_soroka_crossings": 2358,
-      "bgu_gavyam_crossings": 3240,
-      "poi_visits": 22527,
-      "encounters": 17973,
-      "cross_community_encounters": 8390,
-      "mean_shade": 0.6678,
+      "active_outdoor": 7037,
+      "bgu_soroka_crossings": 1875,
+      "bgu_gavyam_crossings": 5303,
+      "poi_visits": 23654,
+      "encounters": 18997,
+      "cross_community_encounters": 10297,
+      "mean_shade": 0.6181,
       "mean_delay_s": 0.0,
-      "external_arrivals": 480,
-      "external_departures": 3888
+      "external_arrivals": 512,
+      "external_departures": 2777
     },
     {
       "hour": 18,
-      "active_outdoor": 5792,
-      "bgu_soroka_crossings": 2156,
-      "bgu_gavyam_crossings": 2552,
-      "poi_visits": 14382,
-      "encounters": 16957,
-      "cross_community_encounters": 8502,
-      "mean_shade": 0.6314,
-      "mean_delay_s": 0.0,
-      "external_arrivals": 255,
-      "external_departures": 4759
+      "active_outdoor": 5866,
+      "bgu_soroka_crossings": 1401,
+      "bgu_gavyam_crossings": 3394,
+      "poi_visits": 15669,
+      "encounters": 17211,
+      "cross_community_encounters": 9703,
+      "mean_shade": 0.5814,
+      "mean_delay_s": 0.01,
+      "external_arrivals": 239,
+      "external_departures": 3501
     },
     {
       "hour": 19,
-      "active_outdoor": 4631,
-      "bgu_soroka_crossings": 1451,
-      "bgu_gavyam_crossings": 1215,
-      "poi_visits": 11147,
-      "encounters": 13435,
-      "cross_community_encounters": 6963,
-      "mean_shade": 0.6096,
+      "active_outdoor": 5510,
+      "bgu_soroka_crossings": 1400,
+      "bgu_gavyam_crossings": 1588,
+      "poi_visits": 13970,
+      "encounters": 16175,
+      "cross_community_encounters": 9358,
+      "mean_shade": 0.574,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
-      "external_departures": 1767
+      "external_departures": 1387
     },
     {
       "hour": 20,
-      "active_outdoor": 3428,
-      "bgu_soroka_crossings": 1018,
-      "bgu_gavyam_crossings": 833,
-      "poi_visits": 8345,
-      "encounters": 9912,
-      "cross_community_encounters": 5510,
-      "mean_shade": 0.6579,
+      "active_outdoor": 4805,
+      "bgu_soroka_crossings": 1237,
+      "bgu_gavyam_crossings": 1299,
+      "poi_visits": 11289,
+      "encounters": 14001,
+      "cross_community_encounters": 8764,
+      "mean_shade": 0.6112,
       "mean_delay_s": 0.0,
       "external_arrivals": 0,
-      "external_departures": 495
+      "external_departures": 511
     },
     {
       "hour": 21,
-      "active_outdoor": 2445,
-      "bgu_soroka_crossings": 802,
-      "bgu_gavyam_crossings": 930,
-      "poi_visits": 6108,
-      "encounters": 6750,
-      "cross_community_encounters": 3462,
-      "mean_shade": 0.6699,
-      "mean_delay_s": 0.01,
+      "active_outdoor": 3552,
+      "bgu_soroka_crossings": 808,
+      "bgu_gavyam_crossings": 1506,
+      "poi_visits": 8756,
+      "encounters": 10354,
+      "cross_community_encounters": 5746,
+      "mean_shade": 0.619,
+      "mean_delay_s": 0.83,
       "external_arrivals": 0,
-      "external_departures": 413
+      "external_departures": 415
     },
     {
       "hour": 22,
-      "active_outdoor": 947,
-      "bgu_soroka_crossings": 515,
-      "bgu_gavyam_crossings": 481,
-      "poi_visits": 3133,
-      "encounters": 2056,
-      "cross_community_encounters": 861,
-      "mean_shade": 0.6534,
+      "active_outdoor": 1395,
+      "bgu_soroka_crossings": 523,
+      "bgu_gavyam_crossings": 708,
+      "poi_visits": 5090,
+      "encounters": 3457,
+      "cross_community_encounters": 1448,
+      "mean_shade": 0.6186,
       "mean_delay_s": 0.0,
-      "external_arrivals": 332,
-      "external_departures": 190
+      "external_arrivals": 258,
+      "external_departures": 148
     },
     {
       "hour": 23,
-      "active_outdoor": 670,
-      "bgu_soroka_crossings": 1030,
-      "bgu_gavyam_crossings": 446,
-      "poi_visits": 2129,
-      "encounters": 1078,
-      "cross_community_encounters": 220,
-      "mean_shade": 0.5954,
+      "active_outdoor": 784,
+      "bgu_soroka_crossings": 1296,
+      "bgu_gavyam_crossings": 653,
+      "poi_visits": 3103,
+      "encounters": 1355,
+      "cross_community_encounters": 317,
+      "mean_shade": 0.5613,
       "mean_delay_s": 0.0,
-      "external_arrivals": 183,
-      "external_departures": 755
+      "external_arrivals": 148,
+      "external_departures": 638
     }
   ],
   "encounter_matrix": {
@@ -610,52 +610,52 @@
     ],
     "counts": [
       [
-        35248,
-        11863,
-        8012,
-        2182,
-        7183,
-        22418
+        35370,
+        11682,
+        10299,
+        2436,
+        6766,
+        31668
       ],
       [
-        11863,
-        2898,
-        3400,
-        1344,
-        3650,
-        4910
+        11682,
+        3159,
+        4066,
+        1142,
+        3528,
+        6861
       ],
       [
-        8012,
-        3400,
-        3927,
-        565,
-        1451,
-        8707
+        10299,
+        4066,
+        3331,
+        678,
+        1354,
+        11163
       ],
       [
-        2182,
-        1344,
-        565,
-        5899,
-        3709,
-        1191
+        2436,
+        1142,
+        678,
+        5958,
+        3759,
+        1762
       ],
       [
-        7183,
-        3650,
-        1451,
-        3709,
-        6388,
-        2923
+        6766,
+        3528,
+        1354,
+        3759,
+        6343,
+        2758
       ],
       [
-        22418,
-        4910,
-        8707,
-        1191,
-        2923,
-        14194
+        31668,
+        6861,
+        11163,
+        1762,
+        2758,
+        16788
       ]
     ]
   },
@@ -670,143 +670,143 @@
     ],
     "counts": [
       [
-        26076,
-        4765,
-        1732,
-        2948,
-        1911,
-        3467
+        23284,
+        5130,
+        1608,
+        3415,
+        1631,
+        3375
       ],
       [
-        4295,
-        37314,
-        2558,
-        6914,
-        2134,
-        5574
+        4810,
+        38995,
+        2475,
+        10364,
+        1508,
+        5118
       ],
       [
-        1771,
-        2120,
-        16574,
-        3161,
-        1002,
-        1616
+        1705,
+        2203,
+        15056,
+        5085,
+        533,
+        1476
       ],
       [
-        3426,
-        5943,
-        2850,
-        19300,
-        2460,
-        2612
+        3545,
+        9415,
+        3707,
+        24514,
+        1994,
+        2629
       ],
       [
-        2231,
-        2358,
-        1042,
-        2912,
-        1023,
-        275
+        1786,
+        1530,
+        556,
+        2061,
+        683,
+        153
       ],
       [
-        3803,
-        6268,
-        1407,
-        2127,
-        242,
-        5685
+        3760,
+        5265,
+        1242,
+        2591,
+        137,
+        5922
       ]
     ],
     "undirected_pairs": {
-      "bgu_soroka": 9060,
+      "bgu_soroka": 9940,
       "bgu_gavyam": 4678,
-      "bgu_infill_north": 12857,
-      "gavyam_infill_north": 6011,
-      "station_district": 16567,
-      "neighborhood_b_campus": 23851,
-      "internal_infill": 19300
+      "bgu_infill_north": 19779,
+      "gavyam_infill_north": 8792,
+      "station_district": 11889,
+      "neighborhood_b_campus": 22738,
+      "internal_infill": 24514
     }
   },
   "archetype_stats": {
     "bgu_student": {
       "count": 13200,
-      "trips": 80846,
-      "mean_walk_m": 539.6,
-      "mean_shade": 0.6506,
-      "mean_delay_s": 0.71,
-      "poi_visits": 84425,
-      "bgu_soroka_crossings": 7084,
-      "bgu_gavyam_crossings": 12504,
-      "cross_community_encounters": 39795
+      "trips": 84335,
+      "mean_walk_m": 634.7,
+      "mean_shade": 0.6214,
+      "mean_delay_s": 0.82,
+      "poi_visits": 91396,
+      "bgu_soroka_crossings": 4407,
+      "bgu_gavyam_crossings": 21196,
+      "cross_community_encounters": 51169
     },
     "bgu_faculty": {
       "count": 3100,
-      "trips": 19165,
-      "mean_walk_m": 678.4,
-      "mean_shade": 0.6689,
-      "mean_delay_s": 0.02,
-      "poi_visits": 22105,
-      "bgu_soroka_crossings": 4083,
-      "bgu_gavyam_crossings": 3866,
-      "cross_community_encounters": 13304
+      "trips": 19947,
+      "mean_walk_m": 788.6,
+      "mean_shade": 0.6175,
+      "mean_delay_s": 0.06,
+      "poi_visits": 23480,
+      "bgu_soroka_crossings": 3311,
+      "bgu_gavyam_crossings": 5836,
+      "cross_community_encounters": 15597
     },
     "gavyam_worker": {
       "count": 4000,
-      "trips": 22467,
-      "mean_walk_m": 540.5,
-      "mean_shade": 0.6617,
-      "mean_delay_s": 0.04,
-      "poi_visits": 22075,
-      "bgu_soroka_crossings": 1474,
-      "bgu_gavyam_crossings": 4658,
-      "cross_community_encounters": 22135
+      "trips": 23906,
+      "mean_walk_m": 637.3,
+      "mean_shade": 0.6141,
+      "mean_delay_s": 0.07,
+      "poi_visits": 24838,
+      "bgu_soroka_crossings": 1312,
+      "bgu_gavyam_crossings": 5283,
+      "cross_community_encounters": 27560
     },
     "soroka_staff": {
       "count": 4100,
-      "trips": 17227,
-      "mean_walk_m": 726.1,
-      "mean_shade": 0.5991,
-      "mean_delay_s": 0.0,
-      "poi_visits": 16242,
-      "bgu_soroka_crossings": 6805,
-      "bgu_gavyam_crossings": 1683,
-      "cross_community_encounters": 5282
+      "trips": 17485,
+      "mean_walk_m": 802.3,
+      "mean_shade": 0.5548,
+      "mean_delay_s": 0.01,
+      "poi_visits": 17466,
+      "bgu_soroka_crossings": 8767,
+      "bgu_gavyam_crossings": 2428,
+      "cross_community_encounters": 6018
     },
     "soroka_visitor": {
       "count": 6100,
-      "trips": 19031,
-      "mean_walk_m": 832.4,
-      "mean_shade": 0.6166,
-      "mean_delay_s": 0.01,
-      "poi_visits": 20725,
-      "bgu_soroka_crossings": 9062,
-      "bgu_gavyam_crossings": 1681,
-      "cross_community_encounters": 15207
+      "trips": 19098,
+      "mean_walk_m": 874.1,
+      "mean_shade": 0.5123,
+      "mean_delay_s": 0.41,
+      "poi_visits": 20463,
+      "bgu_soroka_crossings": 8969,
+      "bgu_gavyam_crossings": 2559,
+      "cross_community_encounters": 14406
     },
     "district_resident": {
-      "count": 7500,
-      "trips": 42570,
-      "mean_walk_m": 468.4,
-      "mean_shade": 0.6394,
-      "mean_delay_s": 0.02,
-      "poi_visits": 43868,
-      "bgu_soroka_crossings": 2337,
-      "bgu_gavyam_crossings": 4202,
-      "cross_community_encounters": 40149
+      "count": 8254,
+      "trips": 51040,
+      "mean_walk_m": 519.1,
+      "mean_shade": 0.6055,
+      "mean_delay_s": 0.05,
+      "poi_visits": 55461,
+      "bgu_soroka_crossings": 2363,
+      "bgu_gavyam_crossings": 6487,
+      "cross_community_encounters": 54212
     }
   },
   "top_bottleneck_edges": [
     {
-      "edge_id": 167,
-      "u": 1582,
-      "v": 1639,
+      "edge_id": 1483,
+      "u": 1358,
+      "v": 1397,
       "zone": "bgu_campus",
       "kind": "footway",
       "corridor_tag": null,
-      "traversals": 6070,
-      "mean_delay_s": 2.61,
-      "total_delay_s": 15854.1,
+      "traversals": 4041,
+      "mean_delay_s": 2.18,
+      "total_delay_s": 8822.8,
       "shade": 0.64,
       "centroid": [
         1073.6,
@@ -814,31 +814,47 @@
       ]
     },
     {
-      "edge_id": 170,
-      "u": 1582,
-      "v": 1577,
-      "zone": "bgu_campus",
+      "edge_id": 2255,
+      "u": 899,
+      "v": 895,
+      "zone": "soroka_hospital",
       "kind": "footway",
       "corridor_tag": null,
-      "traversals": 7269,
-      "mean_delay_s": 1.17,
-      "total_delay_s": 8488.9,
-      "shade": 0.64,
+      "traversals": 17836,
+      "mean_delay_s": 0.36,
+      "total_delay_s": 6487.1,
+      "shade": 0.56,
       "centroid": [
-        1050.3,
-        800.0
+        681.7,
+        328.9
       ]
     },
     {
-      "edge_id": 5646,
-      "u": 1315,
-      "v": 1339,
+      "edge_id": 893,
+      "u": 1125,
+      "v": 1057,
+      "zone": "district_surround",
+      "kind": "road",
+      "corridor_tag": null,
+      "traversals": 5823,
+      "mean_delay_s": 0.89,
+      "total_delay_s": 5182.9,
+      "shade": 0.3,
+      "centroid": [
+        810.4,
+        1074.7
+      ]
+    },
+    {
+      "edge_id": 734,
+      "u": 1160,
+      "v": 1184,
       "zone": "bgu_campus",
       "kind": "footway",
       "corridor_tag": null,
-      "traversals": 5695,
-      "mean_delay_s": 0.79,
-      "total_delay_s": 4490.0,
+      "traversals": 6027,
+      "mean_delay_s": 0.74,
+      "total_delay_s": 4479.0,
       "shade": 0.64,
       "centroid": [
         877.4,
@@ -846,127 +862,47 @@
       ]
     },
     {
-      "edge_id": 486,
-      "u": 1266,
-      "v": 1269,
+      "edge_id": 1485,
+      "u": 1358,
+      "v": 1353,
       "zone": "bgu_campus",
       "kind": "footway",
       "corridor_tag": null,
-      "traversals": 2183,
-      "mean_delay_s": 1.59,
-      "total_delay_s": 3468.4,
+      "traversals": 5482,
+      "mean_delay_s": 0.62,
+      "total_delay_s": 3381.7,
       "shade": 0.64,
       "centroid": [
-        826.3,
-        825.5
+        1050.3,
+        800.0
       ]
     },
     {
-      "edge_id": 4741,
-      "u": 1524,
-      "v": 1523,
-      "zone": "bgu_campus",
-      "kind": "footway",
+      "edge_id": 1866,
+      "u": 1683,
+      "v": 1711,
+      "zone": "district_surround",
+      "kind": "path",
       "corridor_tag": null,
-      "traversals": 3067,
-      "mean_delay_s": 0.83,
-      "total_delay_s": 2553.8,
-      "shade": 0.64,
-      "centroid": [
-        1021.0,
-        733.2
-      ]
-    },
-    {
-      "edge_id": 1582,
-      "u": 1561,
-      "v": 1559,
-      "zone": "bgu_campus",
-      "kind": "footway",
-      "corridor_tag": null,
-      "traversals": 9170,
-      "mean_delay_s": 0.19,
-      "total_delay_s": 1752.7,
-      "shade": 0.64,
-      "centroid": [
-        1039.0,
-        753.0
-      ]
-    },
-    {
-      "edge_id": 3673,
-      "u": 1270,
-      "v": 1269,
-      "zone": "bgu_campus",
-      "kind": "footway",
-      "corridor_tag": null,
-      "traversals": 2248,
-      "mean_delay_s": 0.76,
-      "total_delay_s": 1702.1,
-      "shade": 0.64,
-      "centroid": [
-        827.1,
-        808.4
-      ]
-    },
-    {
-      "edge_id": 4807,
-      "u": 1567,
-      "v": 1559,
-      "zone": "bgu_campus",
-      "kind": "road",
-      "corridor_tag": null,
-      "traversals": 8358,
-      "mean_delay_s": 0.17,
-      "total_delay_s": 1394.8,
+      "traversals": 20258,
+      "mean_delay_s": 0.16,
+      "total_delay_s": 3157.3,
       "shade": 0.44,
       "centroid": [
-        1043.7,
-        767.7
+        1344.7,
+        775.7
       ]
     },
     {
-      "edge_id": 3672,
-      "u": 1270,
-      "v": 1296,
+      "edge_id": 3116,
+      "u": 1030,
+      "v": 1028,
       "zone": "bgu_campus",
       "kind": "footway",
       "corridor_tag": null,
-      "traversals": 2565,
-      "mean_delay_s": 0.51,
-      "total_delay_s": 1303.2,
-      "shade": 0.64,
-      "centroid": [
-        839.5,
-        802.0
-      ]
-    },
-    {
-      "edge_id": 5167,
-      "u": 1417,
-      "v": 1339,
-      "zone": "bgu_campus",
-      "kind": "footway",
-      "corridor_tag": null,
-      "traversals": 3853,
-      "mean_delay_s": 0.32,
-      "total_delay_s": 1247.4,
-      "shade": 0.64,
-      "centroid": [
-        924.4,
-        692.5
-      ]
-    },
-    {
-      "edge_id": 5638,
-      "u": 1175,
-      "v": 1173,
-      "zone": "bgu_campus",
-      "kind": "footway",
-      "corridor_tag": null,
-      "traversals": 880,
-      "mean_delay_s": 1.22,
-      "total_delay_s": 1073.4,
+      "traversals": 1599,
+      "mean_delay_s": 1.9,
+      "total_delay_s": 3039.5,
       "shade": 0.64,
       "centroid": [
         756.4,
@@ -974,213 +910,157 @@
       ]
     },
     {
-      "edge_id": 2523,
-      "u": 1310,
-      "v": 1317,
+      "edge_id": 3364,
+      "u": 1111,
+      "v": 1114,
+      "zone": "bgu_campus",
+      "kind": "footway",
+      "corridor_tag": null,
+      "traversals": 1766,
+      "mean_delay_s": 1.56,
+      "total_delay_s": 2760.8,
+      "shade": 0.64,
+      "centroid": [
+        826.3,
+        825.5
+      ]
+    },
+    {
+      "edge_id": 2812,
+      "u": 1253,
+      "v": 1314,
+      "zone": "bgu_campus",
+      "kind": "footway",
+      "corridor_tag": null,
+      "traversals": 6794,
+      "mean_delay_s": 0.39,
+      "total_delay_s": 2636.2,
+      "shade": 0.64,
+      "centroid": [
+        994.6,
+        916.0
+      ]
+    },
+    {
+      "edge_id": 839,
+      "u": 1826,
+      "v": 1837,
+      "zone": "north_innovation_open",
+      "kind": "connector",
+      "corridor_tag": null,
+      "traversals": 7009,
+      "mean_delay_s": 0.36,
+      "total_delay_s": 2497.9,
+      "shade": 0.82,
+      "centroid": [
+        1446.2,
+        916.2
+      ]
+    },
+    {
+      "edge_id": 821,
+      "u": 1150,
+      "v": 1125,
+      "zone": "district_surround",
+      "kind": "road",
+      "corridor_tag": null,
+      "traversals": 5760,
+      "mean_delay_s": 0.42,
+      "total_delay_s": 2441.5,
+      "shade": 0.3,
+      "centroid": [
+        847.5,
+        1075.1
+      ]
+    },
+    {
+      "edge_id": 3090,
+      "u": 1312,
+      "v": 1313,
+      "zone": "bgu_campus",
+      "kind": "footway",
+      "corridor_tag": null,
+      "traversals": 2082,
+      "mean_delay_s": 1.04,
+      "total_delay_s": 2157.4,
+      "shade": 0.64,
+      "centroid": [
+        1021.0,
+        733.2
+      ]
+    },
+    {
+      "edge_id": 1390,
+      "u": 1317,
+      "v": 1318,
       "zone": "bgu_campus",
       "kind": "road",
       "corridor_tag": null,
-      "traversals": 3564,
-      "mean_delay_s": 0.29,
-      "total_delay_s": 1028.8,
+      "traversals": 7943,
+      "mean_delay_s": 0.27,
+      "total_delay_s": 2105.0,
       "shade": 0.44,
       "centroid": [
-        860.4,
-        791.4
+        1022.2,
+        928.9
       ]
     },
     {
-      "edge_id": 3405,
-      "u": 1577,
-      "v": 1567,
+      "edge_id": 2727,
+      "u": 700,
+      "v": 687,
       "zone": "bgu_campus",
-      "kind": "footway",
-      "corridor_tag": null,
-      "traversals": 8356,
-      "mean_delay_s": 0.11,
-      "total_delay_s": 960.0,
-      "shade": 0.64,
-      "centroid": [
-        1044.4,
-        778.2
-      ]
-    },
-    {
-      "edge_id": 1580,
-      "u": 1561,
-      "v": 1524,
-      "zone": "bgu_campus",
-      "kind": "footway",
-      "corridor_tag": null,
-      "traversals": 5736,
-      "mean_delay_s": 0.15,
-      "total_delay_s": 850.5,
-      "shade": 0.64,
-      "centroid": [
-        1030.2,
-        741.8
-      ]
-    },
-    {
-      "edge_id": 4385,
-      "u": 1988,
-      "v": 1976,
-      "zone": "district_surround",
       "kind": "path",
       "corridor_tag": null,
-      "traversals": 16842,
-      "mean_delay_s": 0.05,
-      "total_delay_s": 827.7,
+      "traversals": 2082,
+      "mean_delay_s": 0.8,
+      "total_delay_s": 1670.4,
+      "shade": 0.64,
+      "centroid": [
+        537.9,
+        760.5
+      ]
+    },
+    {
+      "edge_id": 1602,
+      "u": 741,
+      "v": 720,
+      "zone": "bgu_campus",
+      "kind": "road",
+      "corridor_tag": null,
+      "traversals": 2964,
+      "mean_delay_s": 0.49,
+      "total_delay_s": 1464.2,
       "shade": 0.44,
       "centroid": [
-        1305.8,
-        778.3
+        561.7,
+        832.0
       ]
     }
   ],
   "poi_summary": {
     "by_kind": {
-      "cafe": 62834,
-      "cafeteria": 3565,
-      "campus_building": 33164,
-      "dormitory": 1273,
-      "hospital_entrance": 16301,
-      "housing": 9782,
-      "kindergarten": 6514,
-      "restaurant": 33246,
-      "shaded_plaza": 11890,
-      "shop": 10431,
-      "supermarket": 6086,
-      "tech_office": 12457,
-      "train_station": 1897
+      "cafe": 64209,
+      "cafeteria": 4427,
+      "campus_building": 37566,
+      "dormitory": 4531,
+      "hospital_entrance": 16522,
+      "housing": 14984,
+      "kindergarten": 8764,
+      "restaurant": 36306,
+      "shaded_plaza": 18307,
+      "shop": 7950,
+      "supermarket": 3208,
+      "tech_office": 15091,
+      "train_station": 1239
     },
     "top_pois": [
       {
-        "poi_id": "poi_0167",
-        "name": "Aroma Espresso Bar",
-        "kind": "cafe",
-        "zone": "bgu_campus",
-        "visits": 4101,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_0012",
-        "name": "Karnaf",
-        "kind": "cafe",
-        "zone": "bgu_campus",
-        "visits": 3437,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_prom_02",
-        "name": "Aliya–Soroka Promenade Cafe",
-        "kind": "cafe",
-        "zone": "ben_gurion_blvd",
-        "visits": 2697,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_0069",
-        "name": "The Mexican",
-        "kind": "restaurant",
-        "zone": "bgu_campus",
-        "visits": 2599,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_prom_04",
-        "name": "Health Sciences Coffee Pavilion",
-        "kind": "cafe",
-        "zone": "ben_gurion_blvd",
-        "visits": 2332,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_0256",
-        "name": "Soroka Outpatient Coffee & Bistro",
-        "kind": "cafe",
+        "poi_id": "poi_0228",
+        "name": "Hospital Entrance (soroka_hospital)",
+        "kind": "hospital_entrance",
         "zone": "soroka_hospital",
-        "visits": 1987,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_0001",
-        "name": "Beer Sheva North - University",
-        "kind": "train_station",
-        "zone": "train_station",
-        "visits": 1897,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_infill_478",
-        "name": "Dorm Courtyard Cafe #267",
-        "kind": "cafe",
-        "zone": "bgu_campus",
-        "visits": 1877,
-        "is_infill": true
-      },
-      {
-        "poi_id": "poi_infill_484",
-        "name": "Campus Arcade Cafe #270",
-        "kind": "cafe",
-        "zone": "bgu_campus",
-        "visits": 1798,
-        "is_infill": true
-      },
-      {
-        "poi_id": "poi_infill_627",
-        "name": "Hanani St Permeable Edge Cafe #348",
-        "kind": "cafe",
-        "zone": "bgu_campus",
-        "visits": 1777,
-        "is_infill": true
-      },
-      {
-        "poi_id": "poi_infill_007",
-        "name": "Soroka West Rager Pocket Park",
-        "kind": "shaded_plaza",
-        "zone": "soroka_hospital",
-        "visits": 1648,
-        "is_infill": true
-      },
-      {
-        "poi_id": "poi_prom_03",
-        "name": "Medical–Campus Pergola Plaza",
-        "kind": "shaded_plaza",
-        "zone": "ben_gurion_blvd",
-        "visits": 1545,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_infill_406",
-        "name": "Campus Arcade Cafe #226",
-        "kind": "cafe",
-        "zone": "district_surround",
-        "visits": 1545,
-        "is_infill": true
-      },
-      {
-        "poi_id": "poi_0219",
-        "name": "Building 27 Medical Simulation and Classrooms",
-        "kind": "campus_building",
-        "zone": "bgu_campus",
-        "visits": 1513,
-        "is_infill": false
-      },
-      {
-        "poi_id": "poi_infill_553",
-        "name": "Campus Arcade Cafe #310",
-        "kind": "cafe",
-        "zone": "soroka_hospital",
-        "visits": 1510,
-        "is_infill": true
-      },
-      {
-        "poi_id": "poi_0210",
-        "name": "Ulamot building",
-        "kind": "campus_building",
-        "zone": "bgu_campus",
-        "visits": 1509,
+        "visits": 7222,
         "is_infill": false
       },
       {
@@ -1188,32 +1068,152 @@
         "name": "Humanities and Social Sciences",
         "kind": "campus_building",
         "zone": "bgu_campus",
-        "visits": 1508,
+        "visits": 4523,
         "is_infill": false
       },
       {
-        "poi_id": "poi_0209",
-        "name": "Classes building",
+        "poi_id": "poi_infill_007",
+        "name": "Soroka West Rager Pocket Park",
+        "kind": "shaded_plaza",
+        "zone": "soroka_hospital",
+        "visits": 3863,
+        "is_infill": true
+      },
+      {
+        "poi_id": "poi_prom_02",
+        "name": "Aliya–Soroka Promenade Cafe",
+        "kind": "cafe",
+        "zone": "ben_gurion_blvd",
+        "visits": 3566,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_0212",
+        "name": "Campus Building (bgu_campus)",
         "kind": "campus_building",
         "zone": "bgu_campus",
-        "visits": 1485,
+        "visits": 3109,
         "is_infill": false
       },
       {
-        "poi_id": "poi_0220",
-        "name": "National Institute for Biotechnology in the Negev",
-        "kind": "campus_building",
+        "poi_id": "poi_infill_578",
+        "name": "Hanani St Permeable Edge #346 Cafe",
+        "kind": "cafe",
         "zone": "bgu_campus",
-        "visits": 1485,
+        "visits": 2955,
+        "is_infill": true
+      },
+      {
+        "poi_id": "poi_0012",
+        "name": "Karnaf",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 2847,
         "is_infill": false
       },
       {
-        "poi_id": "poi_infill_486",
-        "name": "Campus Arcade Restaurant #271",
+        "poi_id": "poi_0167",
+        "name": "Aroma Espresso Bar",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 2840,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_prom_04",
+        "name": "Health Sciences Coffee Pavilion",
+        "kind": "cafe",
+        "zone": "ben_gurion_blvd",
+        "visits": 2723,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_0256",
+        "name": "Soroka Outpatient Coffee & Bistro",
+        "kind": "cafe",
+        "zone": "soroka_hospital",
+        "visits": 2683,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_infill_010",
+        "name": "North Campus Forum South Plaza",
+        "kind": "shaded_plaza",
+        "zone": "north_innovation_open",
+        "visits": 2577,
+        "is_infill": true
+      },
+      {
+        "poi_id": "poi_infill_431",
+        "name": "BGU North & Rager Corner Courtyard Quarter #263 Cafe",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 2394,
+        "is_infill": true
+      },
+      {
+        "poi_id": "poi_0069",
+        "name": "The Mexican",
         "kind": "restaurant",
         "zone": "bgu_campus",
-        "visits": 1485,
+        "visits": 2326,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_infill_582",
+        "name": "Hanani St Permeable Edge #348 Cafe",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 2316,
         "is_infill": true
+      },
+      {
+        "poi_id": "poi_0066",
+        "name": "Aroma",
+        "kind": "cafe",
+        "zone": "soroka_hospital",
+        "visits": 2314,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_infill_613",
+        "name": "Ben-Gurion North Permeable Arcade #360 Cafe",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 2301,
+        "is_infill": true
+      },
+      {
+        "poi_id": "poi_infill_424",
+        "name": "BGU North & Rager Corner Courtyard Quarter #260 Cafe",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 1988,
+        "is_infill": true
+      },
+      {
+        "poi_id": "poi_0230",
+        "name": "נשים, חדר לידה, נשים מיון, יולדות",
+        "kind": "hospital_entrance",
+        "zone": "soroka_hospital",
+        "visits": 1824,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_0213",
+        "name": "Helen Diller Family Center",
+        "kind": "campus_building",
+        "zone": "bgu_campus",
+        "visits": 1812,
+        "is_infill": false
+      },
+      {
+        "poi_id": "poi_0009",
+        "name": "Aroma",
+        "kind": "cafe",
+        "zone": "bgu_campus",
+        "visits": 1781,
+        "is_infill": false
       }
     ]
   },
@@ -1222,29 +1222,29 @@
     "model": "h2oai/h2o-lightning-4b",
     "probability_source": "native",
     "endpoint": "http://127.0.0.1:8742/v1/systemone",
-    "live_calls": 9651,
-    "batched_requests": 3233,
-    "cache_hits": 397222,
-    "cache_misses": 9651,
-    "cache_hit_rate": 0.9763,
-    "unique_cached_distributions": 9651,
-    "catalog_size": 9651,
+    "live_calls": 10557,
+    "batched_requests": 3468,
+    "cache_hits": 409305,
+    "cache_misses": 10557,
+    "cache_hit_rate": 0.9749,
+    "unique_cached_distributions": 10557,
+    "catalog_size": 10557,
     "fallback_calls": 0,
     "trivial_decisions": 0,
-    "latency_median_ms": 40.94,
-    "latency_p95_ms": 138.819,
-    "latency_p99_ms": 329.266,
-    "batch_latency_median_ms": 103.403,
-    "batch_latency_p95_ms": 524.785,
-    "total_decisions": 406873,
+    "latency_median_ms": 41.254,
+    "latency_p95_ms": 141.269,
+    "latency_p99_ms": 356.059,
+    "batch_latency_median_ms": 104.428,
+    "batch_latency_p95_ms": 554.333,
+    "total_decisions": 419862,
     "total_decisions_by_template": {
-      "pick_route": 52332,
-      "pick_destination": 80754,
-      "stop_or_continue": 84850,
-      "social_encounter": 166767,
-      "barrier_crossing": 1,
-      "evening_stay_or_commute": 22169
+      "pick_route": 43935,
+      "pick_destination": 88569,
+      "stop_or_continue": 77530,
+      "social_encounter": 187678,
+      "barrier_crossing": 3,
+      "evening_stay_or_commute": 22147
     },
-    "sampling_argmax_agreement_rate": 0.6361
+    "sampling_argmax_agreement_rate": 0.638
   }
 }

@@ -170,6 +170,9 @@
       <layer-tree-layer id="sim_origin_matrix_id" name="Commute Origin Matrix" source="./street_networks.gpkg|layername=sim_origin_matrix" providerKey="ogr" checked="Qt::Checked" expanded="0">
         <customproperties />
       </layer-tree-layer>
+      <layer-tree-layer id="sim_citations_id" name="Bibliographic Citations" source="./street_networks.gpkg|layername=sim_citations" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
     </layer-tree-group>
     <layer-tree-layer checked="Qt::Checked" expanded="1" id="Google_Satellite_f6d058df_7ffa_4752_bcc4_55179353a0d0" legend_exp="" legend_split_behavior="0" name="Google Satellite" patch_size="-1,-1" providerKey="wms" source="type=xyz&amp;url=https%3A%2F%2Fmt1.google.com%2Fvt%2Flyrs%3Ds%26x%3D%7Bx%7D%26y%3D%7By%7D%26z%3D%7Bz%7D">
       <customproperties>
@@ -203,6 +206,7 @@
       <item>sim_config_id</item>
       <item>sim_archetypes_id</item>
       <item>sim_origin_matrix_id</item>
+      <item>sim_citations_id</item>
       <item>Google_Satellite_f6d058df_7ffa_4752_bcc4_55179353a0d0</item>
     </custom-order>
   </layer-tree-group>
@@ -386,6 +390,11 @@
       <legendlayer name="Commute Origin Matrix" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
           <legendlayerfile layerid="sim_origin_matrix_id" isInOverview="0" visible="1" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Bibliographic Citations" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="sim_citations_id" isInOverview="0" visible="1" />
         </filegroup>
       </legendlayer>
     </legendgroup>
@@ -13366,6 +13375,12 @@ def my_form_open(dialog, layer, feature):
       <layername>Commute Origin Matrix</layername>
       <provider encoding="UTF-8">ogr</provider>
     </maplayer>
+    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <id>sim_citations_id</id>
+      <datasource>./street_networks.gpkg|layername=sim_citations</datasource>
+      <layername>Bibliographic Citations</layername>
+      <provider encoding="UTF-8">ogr</provider>
+    </maplayer>
   </projectlayers>
   <layerorder>
     <layer id="simulation_entry_points_id" />
@@ -13394,6 +13409,7 @@ def my_form_open(dialog, layer, feature):
     <layer id="sim_config_id" />
     <layer id="sim_archetypes_id" />
     <layer id="sim_origin_matrix_id" />
+    <layer id="sim_citations_id" />
     <layer id="Google_Satellite_f6d058df_7ffa_4752_bcc4_55179353a0d0" />
   </layerorder>
   <labelEngineSettings />
