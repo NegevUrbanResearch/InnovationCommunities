@@ -102,10 +102,10 @@ ORIGIN_INDEX = {o["id"]: i for i, o in enumerate(ORIGIN_DEFS_V7)}
 
 TREE_KINDS = ["acacia", "olive", "ficus", "palm"]
 TREE_KIND_INDEX = {k: i for i, k in enumerate(TREE_KINDS)}
-SCENARIO_ACTIVE_COL = {
-    "baseline": "s1_active",
-    "open_boulevard": "s2_active",
-    "connected_mixed_use": "s3_active",
+SCENARIO_TREE_TABLE = {
+    "baseline": "s1_baseline_trees",
+    "open_boulevard": "s2_open_boulevard_trees",
+    "connected_mixed_use": "s3_connected_mixed_use_trees",
 }
 
 
@@ -114,13 +114,17 @@ def load_planned_trees_from_gpkg(
     sc_id: str,
     meta: dict[str, Any],
 ) -> list[list[Any]] | None:
-    """Load planned 3D shade trees directly from QGIS `planned_trees` table (pure stdlib).
+    """Load planned 3D shade trees directly from QGIS per-scenario `*_trees` table (pure stdlib).
 
-    Returns list of `[x, y, radius_m, height_m, kind_idx]` or `None` if table/file is absent.
+    Reads `s1_baseline_trees`, `s2_open_boulevard_trees`, or `s3_connected_mixed_use_trees`
+    (filtering `active != 0`). Returns list of `[x, y, radius_m, height_m, kind_idx]` or `None`
+    if table/file is absent.
     """
     if gpkg_path is None or not gpkg_path.exists():
         return None
-    active_col = SCENARIO_ACTIVE_COL.get(sc_id, "s1_active")
+    tree_table = SCENARIO_TREE_TABLE.get(sc_id)
+    if not tree_table:
+        return None
     proj = meta.get("projection") or meta
     lon0 = float(proj["lon0"])
     lat0 = float(proj["lat0"])
@@ -130,17 +134,18 @@ def load_planned_trees_from_gpkg(
     conn = sqlite3.connect(str(gpkg_path))
     try:
         has_tbl = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='planned_trees'"
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (tree_table,),
         ).fetchone()
         if not has_tbl:
             return None
         cur = conn.execute(
-            f"SELECT geom, tree_kind, canopy_radius_m, height_m, {active_col}, active FROM planned_trees"
+            f"SELECT geom, tree_kind, canopy_radius_m, height_m, active FROM \"{tree_table}\""
         )
         trees: list[list[Any]] = []
         env_sizes = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
-        for blob, tkind, rad, hm, sc_act, act in cur.fetchall():
-            if not act or not sc_act or not blob:
+        for blob, tkind, rad, hm, act in cur.fetchall():
+            if not act or not blob:
                 continue
             if isinstance(blob, memoryview):
                 blob = blob.tobytes()

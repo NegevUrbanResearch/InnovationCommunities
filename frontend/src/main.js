@@ -359,10 +359,7 @@ function renderAgentLegend() {
   const showBuildingsKey = !heat && state.layers.buildings && state.basemap === 'dark';
   bKey.hidden = !showBuildingsKey;
   if (showBuildingsKey) {
-    const hasProposed = Boolean(
-      sc.extra_buildings?.length ||
-      sc.interventions?.some(i => i.id === 'int_infill_Z1_bgu_north_quarter')
-    );
+    const hasProposed = Boolean(sc.extra_buildings?.length);
     const hasPocketParks = Boolean(
       sc.interventions?.some(i => i.id?.startsWith('int_park_pocket_'))
     );

@@ -41,22 +41,8 @@
         <customproperties />
       </layer-tree-layer>
     </layer-tree-group>
-    <layer-tree-group name="Simulation — POIs, Landmarks &amp; Trees" checked="Qt::Checked" expanded="0">
-      <customproperties />
-      <layer-tree-layer id="district_landmarks_id" name="District Landmarks" source="./street_networks.gpkg|layername=district_landmarks" providerKey="ogr" checked="Qt::Checked" expanded="0">
-        <customproperties />
-      </layer-tree-layer>
-      <layer-tree-layer id="base_pois_id" name="Base POIs (Amenities &amp; Stops)" source="./street_networks.gpkg|layername=base_pois" providerKey="ogr" checked="Qt::Checked" expanded="0">
-        <customproperties />
-      </layer-tree-layer>
-      <layer-tree-layer id="planned_trees_id" name="Planned Shade Trees" source="./street_networks.gpkg|layername=planned_trees" providerKey="ogr" checked="Qt::Unchecked" expanded="0">
-        <customproperties />
-      </layer-tree-layer>
-    </layer-tree-group>
     <layer-tree-group checked="Qt::Checked" expanded="0" groupLayer="" id="group_ca46dc71_2cff_4acf_979a_ec5908eebdb0" name="1. Scenario 1 — Baseline (Today)" wms-group-request-mode="Normal">
-      <customproperties>
-        <Option />
-      </customproperties>
+      <customproperties />
       <layer-tree-layer checked="Qt::Checked" expanded="0" id="s1_baseline_gates_crossings_id" legend_exp="" legend_split_behavior="0" name="Gates &amp; Crossings" patch_size="0,0" providerKey="ogr" source="./street_networks.gpkg|layername=s1_baseline_gates_crossings">
         <customproperties>
           <Option />
@@ -72,11 +58,15 @@
           <Option />
         </customproperties>
       </layer-tree-layer>
+      <layer-tree-layer id="s1_baseline_trees_id" name="Shade Trees" source="./street_networks.gpkg|layername=s1_baseline_trees" providerKey="ogr" checked="Qt::Unchecked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
     </layer-tree-group>
     <layer-tree-group checked="Qt::Unchecked" expanded="0" groupLayer="" id="group_b4cfff06_c565_4513_a473_edca1895e617" name="2. Scenario 2 — Open Ben-Gurion Boulevard" wms-group-request-mode="Normal">
-      <customproperties>
-        <Option />
-      </customproperties>
+      <customproperties />
+      <layer-tree-layer id="s2_open_boulevard_pois_id" name="Promenade POIs" source="./street_networks.gpkg|layername=s2_open_boulevard_pois" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
       <layer-tree-layer checked="Qt::Checked" expanded="0" id="s2_open_boulevard_gates_crossings_id" legend_exp="" legend_split_behavior="0" name="Gates &amp; Crossings" patch_size="0,0" providerKey="ogr" source="./street_networks.gpkg|layername=s2_open_boulevard_gates_crossings">
         <customproperties>
           <Option />
@@ -100,11 +90,21 @@
           <Option />
         </customproperties>
       </layer-tree-layer>
+      <layer-tree-layer id="s2_open_boulevard_trees_id" name="Shade Trees" source="./street_networks.gpkg|layername=s2_open_boulevard_trees" providerKey="ogr" checked="Qt::Unchecked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
+      <layer-tree-layer id="s2_open_boulevard_interventions_id" name="Linear Interventions" source="./street_networks.gpkg|layername=s2_open_boulevard_interventions" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
     </layer-tree-group>
     <layer-tree-group checked="Qt::Unchecked" expanded="0" groupLayer="" id="group_7f95ff85_a4fb_43d2_8723_2d8db35e1b59" name="3. Scenario 3 — Connected Mixed-Use" wms-group-request-mode="Normal">
-      <customproperties>
-        <Option />
-      </customproperties>
+      <customproperties />
+      <layer-tree-layer id="s3_connected_mixed_use_pois_id" name="Proposed Infill &amp; Promenade POIs" source="./street_networks.gpkg|layername=s3_connected_mixed_use_pois" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
+      <layer-tree-layer id="s3_connected_mixed_use_landmarks_id" name="Proposed Hub Landmarks" source="./street_networks.gpkg|layername=s3_connected_mixed_use_landmarks" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
       <layer-tree-layer checked="Qt::Checked" expanded="0" id="s3_connected_mixed_use_gates_crossings_id" legend_exp="" legend_split_behavior="0" name="Gates &amp; Crossings" patch_size="0,0" providerKey="ogr" source="./street_networks.gpkg|layername=s3_connected_mixed_use_gates_crossings">
         <customproperties>
           <Option />
@@ -128,12 +128,21 @@
           <Option />
         </customproperties>
       </layer-tree-layer>
-      <layer-tree-layer id="s3_infill_parcels_id" name="Infill Development Parcels" source="./street_networks.gpkg|layername=s3_infill_parcels" providerKey="ogr" checked="Qt::Checked" expanded="0">
+      <layer-tree-layer id="s3_connected_mixed_use_trees_id" name="Shade Trees" source="./street_networks.gpkg|layername=s3_connected_mixed_use_trees" providerKey="ogr" checked="Qt::Unchecked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
+      <layer-tree-layer id="s3_connected_mixed_use_interventions_id" name="Linear Interventions" source="./street_networks.gpkg|layername=s3_connected_mixed_use_interventions" providerKey="ogr" checked="Qt::Checked" expanded="0">
         <customproperties />
       </layer-tree-layer>
     </layer-tree-group>
-    <layer-tree-group name="Buildings — Existing &amp; Context" checked="Qt::Checked" expanded="1">
+    <layer-tree-group name="Existing District &amp; Context (Shared Baseline)" checked="Qt::Checked" expanded="1">
       <customproperties />
+      <layer-tree-layer id="existing_landmarks_id" name="Existing District Landmarks" source="./street_networks.gpkg|layername=existing_landmarks" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
+      <layer-tree-layer id="existing_pois_id" name="Existing Base POIs" source="./street_networks.gpkg|layername=existing_pois" providerKey="ogr" checked="Qt::Checked" expanded="0">
+        <customproperties />
+      </layer-tree-layer>
       <layer-tree-layer id="existing_buildings_id" name="Existing District Buildings" source="./street_networks.gpkg|layername=existing_buildings" providerKey="ogr" checked="Qt::Checked" expanded="0">
         <customproperties />
       </layer-tree-layer>
@@ -142,12 +151,7 @@
       </layer-tree-layer>
     </layer-tree-group>
     <layer-tree-group checked="Qt::Checked" expanded="0" groupLayer="" id="group_b1292f6f_ec36_424e_b62a_67f196ee9bb0" name="Reference — Rail &amp; District Zones" wms-group-request-mode="Normal">
-      <customproperties>
-        <Option />
-      </customproperties>
-      <layer-tree-layer id="scenario_interventions_id" name="Scenario Linear Interventions" source="./street_networks.gpkg|layername=scenario_interventions" providerKey="ogr" checked="Qt::Checked" expanded="0">
-        <customproperties />
-      </layer-tree-layer>
+      <customproperties />
       <layer-tree-layer checked="Qt::Checked" expanded="0" id="rail_network_id" legend_exp="" legend_split_behavior="0" name="Rail Network" patch_size="0,0" providerKey="ogr" source="./street_networks.gpkg|layername=rail_network">
         <customproperties>
           <Option />
@@ -181,26 +185,31 @@
     </layer-tree-layer>
     <custom-order enabled="0">
       <item>simulation_entry_points_id</item>
-      <item>district_landmarks_id</item>
-      <item>base_pois_id</item>
-      <item>planned_trees_id</item>
       <item>s1_baseline_gates_crossings_id</item>
       <item>s1_baseline_barriers_id</item>
       <item>s1_baseline_streets_id</item>
+      <item>s1_baseline_trees_id</item>
+      <item>s2_open_boulevard_pois_id</item>
       <item>s2_open_boulevard_gates_crossings_id</item>
       <item>s2_open_boulevard_barriers_id</item>
       <item>s2_open_boulevard_streets_id</item>
       <item>s2_open_boulevard_infill_buildings_id</item>
       <item>s2_open_boulevard_plazas_promenades_id</item>
+      <item>s2_open_boulevard_trees_id</item>
+      <item>s2_open_boulevard_interventions_id</item>
+      <item>s3_connected_mixed_use_pois_id</item>
+      <item>s3_connected_mixed_use_landmarks_id</item>
       <item>s3_connected_mixed_use_gates_crossings_id</item>
       <item>s3_connected_mixed_use_barriers_id</item>
       <item>s3_connected_mixed_use_streets_id</item>
       <item>s3_connected_mixed_use_infill_buildings_id</item>
       <item>s3_connected_mixed_use_plazas_promenades_id</item>
-      <item>s3_infill_parcels_id</item>
+      <item>s3_connected_mixed_use_trees_id</item>
+      <item>s3_connected_mixed_use_interventions_id</item>
+      <item>existing_landmarks_id</item>
+      <item>existing_pois_id</item>
       <item>existing_buildings_id</item>
       <item>context_buildings_id</item>
-      <item>scenario_interventions_id</item>
       <item>rail_network_id</item>
       <item>district_zones_id</item>
       <item>sim_config_id</item>
@@ -249,54 +258,47 @@
         </filegroup>
       </legendlayer>
     </legendgroup>
-    <legendgroup name="Simulation — POIs, Landmarks &amp; Trees" checked="Qt::Checked" open="false">
-      <legendlayer name="District Landmarks" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+    <legendgroup name="1. Scenario 1 — Baseline (Today)" checked="Qt::Checked" open="false">
+      <legendlayer name="Gates &amp; Crossings" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile layerid="district_landmarks_id" isInOverview="0" visible="1" />
+          <legendlayerfile layerid="s1_baseline_gates_crossings_id" isInOverview="0" visible="1" />
         </filegroup>
       </legendlayer>
-      <legendlayer name="Base POIs (Amenities &amp; Stops)" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+      <legendlayer name="Barriers &amp; Fences" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile layerid="base_pois_id" isInOverview="0" visible="1" />
+          <legendlayerfile layerid="s1_baseline_barriers_id" isInOverview="0" visible="1" />
         </filegroup>
       </legendlayer>
-      <legendlayer name="Planned Shade Trees" checked="Qt::Unchecked" open="false" showFeatureCount="0" drawingOrder="-1">
+      <legendlayer name="Street &amp; Path Network" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile layerid="planned_trees_id" isInOverview="0" visible="0" />
+          <legendlayerfile layerid="s1_baseline_streets_id" isInOverview="0" visible="1" />
         </filegroup>
       </legendlayer>
-    </legendgroup>
-    <legendgroup checked="Qt::Checked" name="1. Scenario 1 — Baseline (Today)" open="false">
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Gates &amp; Crossings" open="false" showFeatureCount="0">
+      <legendlayer name="Shade Trees" checked="Qt::Unchecked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s1_baseline_gates_crossings_id" visible="1" />
-        </filegroup>
-      </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Barriers &amp; Fences" open="false" showFeatureCount="0">
-        <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s1_baseline_barriers_id" visible="1" />
-        </filegroup>
-      </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Street &amp; Path Network" open="false" showFeatureCount="0">
-        <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s1_baseline_streets_id" visible="1" />
+          <legendlayerfile layerid="s1_baseline_trees_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
     </legendgroup>
-    <legendgroup checked="Qt::Unchecked" name="2. Scenario 2 — Open Ben-Gurion Boulevard" open="false">
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Gates &amp; Crossings" open="false" showFeatureCount="0">
+    <legendgroup name="2. Scenario 2 — Open Ben-Gurion Boulevard" checked="Qt::Unchecked" open="false">
+      <legendlayer name="Promenade POIs" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s2_open_boulevard_gates_crossings_id" visible="0" />
+          <legendlayerfile layerid="s2_open_boulevard_pois_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Barriers &amp; Fences" open="false" showFeatureCount="0">
+      <legendlayer name="Gates &amp; Crossings" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s2_open_boulevard_barriers_id" visible="0" />
+          <legendlayerfile layerid="s2_open_boulevard_gates_crossings_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Street &amp; Path Network" open="false" showFeatureCount="0">
+      <legendlayer name="Barriers &amp; Fences" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s2_open_boulevard_streets_id" visible="0" />
+          <legendlayerfile layerid="s2_open_boulevard_barriers_id" isInOverview="0" visible="0" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Street &amp; Path Network" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="s2_open_boulevard_streets_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
       <legendlayer name="Added Infill Buildings" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
@@ -304,26 +306,46 @@
           <legendlayerfile layerid="s2_open_boulevard_infill_buildings_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Plazas, Promenades &amp; Parks" open="false" showFeatureCount="0">
+      <legendlayer name="Plazas, Promenades &amp; Parks" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s2_open_boulevard_plazas_promenades_id" visible="0" />
+          <legendlayerfile layerid="s2_open_boulevard_plazas_promenades_id" isInOverview="0" visible="0" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Shade Trees" checked="Qt::Unchecked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="s2_open_boulevard_trees_id" isInOverview="0" visible="0" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Linear Interventions" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="s2_open_boulevard_interventions_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
     </legendgroup>
-    <legendgroup checked="Qt::Unchecked" name="3. Scenario 3 — Connected Mixed-Use" open="false">
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Gates &amp; Crossings" open="false" showFeatureCount="0">
+    <legendgroup name="3. Scenario 3 — Connected Mixed-Use" checked="Qt::Unchecked" open="false">
+      <legendlayer name="Proposed Infill &amp; Promenade POIs" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s3_connected_mixed_use_gates_crossings_id" visible="0" />
+          <legendlayerfile layerid="s3_connected_mixed_use_pois_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Barriers &amp; Fences" open="false" showFeatureCount="0">
+      <legendlayer name="Proposed Hub Landmarks" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s3_connected_mixed_use_barriers_id" visible="0" />
+          <legendlayerfile layerid="s3_connected_mixed_use_landmarks_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Street &amp; Path Network" open="false" showFeatureCount="0">
+      <legendlayer name="Gates &amp; Crossings" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s3_connected_mixed_use_streets_id" visible="0" />
+          <legendlayerfile layerid="s3_connected_mixed_use_gates_crossings_id" isInOverview="0" visible="0" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Barriers &amp; Fences" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="s3_connected_mixed_use_barriers_id" isInOverview="0" visible="0" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Street &amp; Path Network" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="s3_connected_mixed_use_streets_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
       <legendlayer name="Added Infill Buildings" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
@@ -331,18 +353,33 @@
           <legendlayerfile layerid="s3_connected_mixed_use_infill_buildings_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Plazas, Promenades &amp; Parks" open="false" showFeatureCount="0">
+      <legendlayer name="Plazas, Promenades &amp; Parks" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="s3_connected_mixed_use_plazas_promenades_id" visible="0" />
+          <legendlayerfile layerid="s3_connected_mixed_use_plazas_promenades_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
-      <legendlayer name="Infill Development Parcels" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+      <legendlayer name="Shade Trees" checked="Qt::Unchecked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile layerid="s3_infill_parcels_id" isInOverview="0" visible="0" />
+          <legendlayerfile layerid="s3_connected_mixed_use_trees_id" isInOverview="0" visible="0" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Linear Interventions" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="s3_connected_mixed_use_interventions_id" isInOverview="0" visible="0" />
         </filegroup>
       </legendlayer>
     </legendgroup>
-    <legendgroup name="Buildings — Existing &amp; Context" checked="Qt::Checked" open="true">
+    <legendgroup name="Existing District &amp; Context (Shared Baseline)" checked="Qt::Checked" open="true">
+      <legendlayer name="Existing District Landmarks" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="existing_landmarks_id" isInOverview="0" visible="1" />
+        </filegroup>
+      </legendlayer>
+      <legendlayer name="Existing Base POIs" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+        <filegroup hidden="false" open="false">
+          <legendlayerfile layerid="existing_pois_id" isInOverview="0" visible="1" />
+        </filegroup>
+      </legendlayer>
       <legendlayer name="Existing District Buildings" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
           <legendlayerfile layerid="existing_buildings_id" isInOverview="0" visible="1" />
@@ -354,28 +391,18 @@
         </filegroup>
       </legendlayer>
     </legendgroup>
-    <legendgroup checked="Qt::Checked" name="Reference — Rail &amp; District Zones" open="false">
-      <legendlayer name="Scenario Linear Interventions" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
+    <legendgroup name="Reference — Rail &amp; District Zones" checked="Qt::Checked" open="false">
+      <legendlayer name="Rail Network" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile layerid="scenario_interventions_id" isInOverview="0" visible="1" />
+          <legendlayerfile layerid="rail_network_id" isInOverview="0" visible="1" />
         </filegroup>
       </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Rail Network" open="false" showFeatureCount="0">
+      <legendlayer name="District Zones &amp; Boundary" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="rail_network_id" visible="1" />
-        </filegroup>
-      </legendlayer>
-      <legendlayer checked="Qt::Checked" drawingOrder="-1" name="District Zones &amp; Boundary" open="false" showFeatureCount="0">
-        <filegroup hidden="false" open="false">
-          <legendlayerfile isInOverview="0" layerid="district_zones_id" visible="1" />
+          <legendlayerfile layerid="district_zones_id" isInOverview="0" visible="1" />
         </filegroup>
       </legendlayer>
     </legendgroup>
-    <legendlayer checked="Qt::Checked" drawingOrder="-1" name="Google Satellite" open="true" showFeatureCount="0">
-      <filegroup hidden="false" open="true">
-        <legendlayerfile isInOverview="0" layerid="Google_Satellite_f6d058df_7ffa_4752_bcc4_55179353a0d0" visible="1" />
-      </filegroup>
-    </legendlayer>
     <legendgroup name="Simulation — Parameters (Tables)" checked="Qt::Checked" open="false">
       <legendlayer name="Scenario Simulation Config" checked="Qt::Checked" open="false" showFeatureCount="0" drawingOrder="-1">
         <filegroup hidden="false" open="false">
@@ -398,6 +425,11 @@
         </filegroup>
       </legendlayer>
     </legendgroup>
+    <legendlayer name="Google Satellite" checked="Qt::Checked" open="true" showFeatureCount="0" drawingOrder="-1">
+      <filegroup hidden="false" open="false">
+        <legendlayerfile layerid="Google_Satellite_f6d058df_7ffa_4752_bcc4_55179353a0d0" isInOverview="0" visible="1" />
+      </filegroup>
+    </legendlayer>
   </legend>
   <mapViewDocks />
   <mapcanvas annotationsVisible="1" name="mAreaCanvas">
@@ -12084,343 +12116,29 @@ def my_form_open(dialog, layer, feature):
         </settings>
       </labeling>
     </maplayer>
-    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="1" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
-      <extent>
-        <xmin>34.7963370</xmin>
-        <ymin>31.2586120</ymin>
-        <xmax>34.8171980</xmax>
-        <ymax>31.2683800</ymax>
-      </extent>
-      <wgs84extent>
-        <xmin>34.7963370</xmin>
-        <ymin>31.2586120</ymin>
-        <xmax>34.8171980</xmax>
-        <ymax>31.2683800</ymax>
-      </wgs84extent>
-      <id>district_landmarks_id</id>
-      <datasource>./street_networks.gpkg|layername=district_landmarks</datasource>
-      <layername>District Landmarks</layername>
-      <srs>
-        <spatialrefsys nativeFormat="Wkt">
-          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
-          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
-          <srsid>3452</srsid>
-          <srid>4326</srid>
-          <authid>EPSG:4326</authid>
-          <description>WGS 84</description>
-          <projectionacronym>longlat</projectionacronym>
-          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
-          <geographicflag>true</geographicflag>
-        </spatialrefsys>
-      </srs>
+    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <id>sim_config_id</id>
+      <datasource>./street_networks.gpkg|layername=sim_config</datasource>
+      <layername>Scenario Simulation Config</layername>
       <provider encoding="UTF-8">ogr</provider>
-      <renderer-v2 type="categorizedSymbol" attr="kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
-        <categories>
-          <category symbol="0" value="campus" label="University Campus" render="true" />
-          <category symbol="1" value="hospital" label="Medical Center" render="true" />
-          <category symbol="2" value="tech_park" label="Tech / Innovation Park" render="true" />
-          <category symbol="3" value="transit" label="Rail Transit Hub" render="true" />
-          <category symbol="4" value="corridor" label="Boulevard / Spine" render="true" />
-          <category symbol="5" value="neighborhood" label="Adjacent Neighborhood" render="true" />
-          <category symbol="6" value="open_land" label="Open Development Land" render="true" />
-          <category symbol="7" value="bridge" label="Key Pedestrian Bridge" render="true" />
-          <category symbol="8" value="infill_hub" label="S3 Proposed Hub" render="true" />
-          <category symbol="9" value="" label="District Landmark" render="true" />
-        </categories>
-        <symbols>
-          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="37,99,235,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="4.2" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="220,38,38,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="4.2" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="8,145,178,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="4.2" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="star" />
-                <Option type="QString" name="color" value="67,56,202,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="4.4" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="16,185,129,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="3.8" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="5" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="217,119,6,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="3.8" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="6" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="101,163,13,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="3.8" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="7" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="2,132,199,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="3.8" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="8" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="star" />
-                <Option type="QString" name="color" value="249,115,22,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.60" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="4.4" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-          <symbol type="marker" name="9" alpha="1" clip_to_extent="1" force_rhr="0">
-            <data_defined_properties>
-              <Option type="Map">
-                <Option type="QString" name="name" value="" />
-                <Option name="properties" />
-                <Option type="QString" name="type" value="collection" />
-              </Option>
-            </data_defined_properties>
-            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
-              <Option type="Map">
-                <Option type="QString" name="name" value="diamond" />
-                <Option type="QString" name="color" value="124,58,237,235" />
-                <Option type="QString" name="outline_color" value="255,255,255,245" />
-                <Option type="QString" name="outline_style" value="solid" />
-                <Option type="QString" name="outline_width" value="0.55" />
-                <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="size" value="3.8" />
-                <Option type="QString" name="size_unit" value="MM" />
-              </Option>
-              <data_defined_properties>
-                <Option type="Map">
-                  <Option type="QString" name="name" value="" />
-                  <Option name="properties" />
-                  <Option type="QString" name="type" value="collection" />
-                </Option>
-              </data_defined_properties>
-            </layer>
-          </symbol>
-        </symbols>
-        <rotation />
-        <sizescale />
-      </renderer-v2>
-      <labeling type="simple">
-        <settings calloutsType="simple">
-          <text-style fieldName="label" isExpression="0" fontFamily="Helvetica Neue" fontSize="8.5" fontSizeUnit="Point" fontWeight="63" namedStyle="Bold" textColor="30,41,59,255" textOpacity="1">
-            <text-buffer bufferDraw="1" bufferSize="1.0" bufferSizeUnits="MM" bufferColor="255,255,255,255" bufferOpacity="0.9" bufferJoinStyle="128" />
-          </text-style>
-          <placement placement="0" dist="2.6" distUnits="MM" priority="7" />
-          <rendering drawLabels="1" obstacle="1" obstacleFactor="1" scaleVisibility="0" zIndex="8" />
-        </settings>
-      </labeling>
+    </maplayer>
+    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <id>sim_archetypes_id</id>
+      <datasource>./street_networks.gpkg|layername=sim_archetypes</datasource>
+      <layername>Population Archetypes</layername>
+      <provider encoding="UTF-8">ogr</provider>
+    </maplayer>
+    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <id>sim_origin_matrix_id</id>
+      <datasource>./street_networks.gpkg|layername=sim_origin_matrix</datasource>
+      <layername>Commute Origin Matrix</layername>
+      <provider encoding="UTF-8">ogr</provider>
+    </maplayer>
+    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <id>sim_citations_id</id>
+      <datasource>./street_networks.gpkg|layername=sim_citations</datasource>
+      <layername>Bibliographic Citations</layername>
+      <provider encoding="UTF-8">ogr</provider>
     </maplayer>
     <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
       <extent>
@@ -12435,9 +12153,9 @@ def my_form_open(dialog, layer, feature):
         <xmax>34.8189773</xmax>
         <ymax>31.2714839</ymax>
       </wgs84extent>
-      <id>base_pois_id</id>
-      <datasource>./street_networks.gpkg|layername=base_pois</datasource>
-      <layername>Base POIs (Amenities &amp; Stops)</layername>
+      <id>existing_pois_id</id>
+      <datasource>./street_networks.gpkg|layername=existing_pois</datasource>
+      <layername>Existing Base POIs</layername>
       <srs>
         <spatialrefsys nativeFormat="Wkt">
           <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
@@ -12898,20 +12616,968 @@ def my_form_open(dialog, layer, feature):
     </maplayer>
     <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
       <extent>
-        <xmin>34.7983594</xmin>
-        <ymin>31.2560691</ymin>
-        <xmax>34.8187966</xmax>
-        <ymax>31.2687375</ymax>
+        <xmin>34.7995428</xmin>
+        <ymin>31.2608818</ymin>
+        <xmax>34.8045872</xmax>
+        <ymax>31.2610180</ymax>
       </extent>
       <wgs84extent>
-        <xmin>34.7983594</xmin>
-        <ymin>31.2560691</ymin>
-        <xmax>34.8187966</xmax>
-        <ymax>31.2687375</ymax>
+        <xmin>34.7995428</xmin>
+        <ymin>31.2608818</ymin>
+        <xmax>34.8045872</xmax>
+        <ymax>31.2610180</ymax>
       </wgs84extent>
-      <id>planned_trees_id</id>
-      <datasource>./street_networks.gpkg|layername=planned_trees</datasource>
-      <layername>Planned Shade Trees</layername>
+      <id>s2_open_boulevard_pois_id</id>
+      <datasource>./street_networks.gpkg|layername=s2_open_boulevard_pois</datasource>
+      <layername>Promenade POIs</layername>
+      <srs>
+        <spatialrefsys nativeFormat="Wkt">
+          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
+          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
+          <srsid>3452</srsid>
+          <srid>4326</srid>
+          <authid>EPSG:4326</authid>
+          <description>WGS 84</description>
+          <projectionacronym>longlat</projectionacronym>
+          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+          <geographicflag>true</geographicflag>
+        </spatialrefsys>
+      </srs>
+      <provider encoding="UTF-8">ogr</provider>
+      <renderer-v2 type="categorizedSymbol" attr="kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
+        <categories>
+          <category symbol="0" value="train_station" label="Train Station" render="true" />
+          <category symbol="1" value="bus_stop" label="Bus Stop" render="true" />
+          <category symbol="2" value="cafe" label="Cafe / Coffee" render="true" />
+          <category symbol="3" value="restaurant" label="Restaurant / Dining" render="true" />
+          <category symbol="4" value="cafeteria" label="Campus Cafeteria" render="true" />
+          <category symbol="5" value="supermarket" label="Supermarket / Grocery" render="true" />
+          <category symbol="6" value="shop" label="Retail / Shop" render="true" />
+          <category symbol="7" value="shaded_plaza" label="Shaded Plaza / Gathering" render="true" />
+          <category symbol="8" value="campus_building" label="BGU Campus Anchor" render="true" />
+          <category symbol="9" value="hospital_entrance" label="Soroka Hospital Entrance" render="true" />
+          <category symbol="10" value="tech_office" label="Gav-Yam Tech Office" render="true" />
+          <category symbol="11" value="kindergarten" label="Kindergarten / Childcare" render="true" />
+          <category symbol="12" value="dormitory" label="Student Dormitory" render="true" />
+          <category symbol="13" value="housing" label="Residential Housing" render="true" />
+          <category symbol="14" value="" label="Other / Custom POI" render="true" />
+        </categories>
+        <symbols>
+          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="67,56,202,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.45" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="square" />
+                <Option type="QString" name="color" value="2,132,199,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.1" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="217,119,6,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="234,88,12,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="202,138,4,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.5" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="5" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="192,38,211,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="6" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="225,29,72,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.3" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="7" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="pentagon" />
+                <Option type="QString" name="color" value="16,185,129,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.40" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="8" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="square" />
+                <Option type="QString" name="color" value="37,99,235,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="9" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="cross_fill" />
+                <Option type="QString" name="color" value="220,38,38,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.40" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="10" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="square" />
+                <Option type="QString" name="color" value="8,145,178,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="11" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="triangle" />
+                <Option type="QString" name="color" value="22,163,74,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="12" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="124,58,237,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="13" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="120,113,108,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.30" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.1" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="14" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="100,116,139,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.3" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+        </symbols>
+        <rotation />
+        <sizescale />
+      </renderer-v2>
+    </maplayer>
+    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <extent>
+        <xmin>34.7985255</xmin>
+        <ymin>31.2559266</ymin>
+        <xmax>34.8186379</xmax>
+        <ymax>31.2683218</ymax>
+      </extent>
+      <wgs84extent>
+        <xmin>34.7985255</xmin>
+        <ymin>31.2559266</ymin>
+        <xmax>34.8186379</xmax>
+        <ymax>31.2683218</ymax>
+      </wgs84extent>
+      <id>s3_connected_mixed_use_pois_id</id>
+      <datasource>./street_networks.gpkg|layername=s3_connected_mixed_use_pois</datasource>
+      <layername>Proposed Infill &amp; Promenade POIs</layername>
+      <srs>
+        <spatialrefsys nativeFormat="Wkt">
+          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
+          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
+          <srsid>3452</srsid>
+          <srid>4326</srid>
+          <authid>EPSG:4326</authid>
+          <description>WGS 84</description>
+          <projectionacronym>longlat</projectionacronym>
+          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+          <geographicflag>true</geographicflag>
+        </spatialrefsys>
+      </srs>
+      <provider encoding="UTF-8">ogr</provider>
+      <renderer-v2 type="categorizedSymbol" attr="kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
+        <categories>
+          <category symbol="0" value="train_station" label="Train Station" render="true" />
+          <category symbol="1" value="bus_stop" label="Bus Stop" render="true" />
+          <category symbol="2" value="cafe" label="Cafe / Coffee" render="true" />
+          <category symbol="3" value="restaurant" label="Restaurant / Dining" render="true" />
+          <category symbol="4" value="cafeteria" label="Campus Cafeteria" render="true" />
+          <category symbol="5" value="supermarket" label="Supermarket / Grocery" render="true" />
+          <category symbol="6" value="shop" label="Retail / Shop" render="true" />
+          <category symbol="7" value="shaded_plaza" label="Shaded Plaza / Gathering" render="true" />
+          <category symbol="8" value="campus_building" label="BGU Campus Anchor" render="true" />
+          <category symbol="9" value="hospital_entrance" label="Soroka Hospital Entrance" render="true" />
+          <category symbol="10" value="tech_office" label="Gav-Yam Tech Office" render="true" />
+          <category symbol="11" value="kindergarten" label="Kindergarten / Childcare" render="true" />
+          <category symbol="12" value="dormitory" label="Student Dormitory" render="true" />
+          <category symbol="13" value="housing" label="Residential Housing" render="true" />
+          <category symbol="14" value="" label="Other / Custom POI" render="true" />
+        </categories>
+        <symbols>
+          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="67,56,202,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.45" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="square" />
+                <Option type="QString" name="color" value="2,132,199,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.1" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="217,119,6,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="234,88,12,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="202,138,4,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.5" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="5" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="192,38,211,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="6" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="225,29,72,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.3" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="7" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="pentagon" />
+                <Option type="QString" name="color" value="16,185,129,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.40" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="8" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="square" />
+                <Option type="QString" name="color" value="37,99,235,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="9" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="cross_fill" />
+                <Option type="QString" name="color" value="220,38,38,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.40" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="10" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="square" />
+                <Option type="QString" name="color" value="8,145,178,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.6" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="11" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="triangle" />
+                <Option type="QString" name="color" value="22,163,74,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="12" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="124,58,237,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="13" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="120,113,108,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.30" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.1" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="14" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="100,116,139,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.3" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+        </symbols>
+        <rotation />
+        <sizescale />
+      </renderer-v2>
+    </maplayer>
+    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <extent>
+        <xmin>34.7988302</xmin>
+        <ymin>31.2587244</ymin>
+        <xmax>34.8156669</xmax>
+        <ymax>31.2647195</ymax>
+      </extent>
+      <wgs84extent>
+        <xmin>34.7988302</xmin>
+        <ymin>31.2587244</ymin>
+        <xmax>34.8156669</xmax>
+        <ymax>31.2647195</ymax>
+      </wgs84extent>
+      <id>s1_baseline_trees_id</id>
+      <datasource>./street_networks.gpkg|layername=s1_baseline_trees</datasource>
+      <layername>Shade Trees</layername>
       <srs>
         <spatialrefsys nativeFormat="Wkt">
           <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
@@ -13080,22 +13746,22 @@ def my_form_open(dialog, layer, feature):
         <sizescale />
       </renderer-v2>
     </maplayer>
-    <maplayer type="vector" geometry="Polygon" wkbType="Polygon" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
       <extent>
-        <xmin>34.7983973</xmin>
-        <ymin>31.2556984</ymin>
-        <xmax>34.8188270</xmax>
-        <ymax>31.2692165</ymax>
+        <xmin>34.7983594</xmin>
+        <ymin>31.2584682</ymin>
+        <xmax>34.8156669</xmax>
+        <ymax>31.2653373</ymax>
       </extent>
       <wgs84extent>
-        <xmin>34.7983973</xmin>
-        <ymin>31.2556984</ymin>
-        <xmax>34.8188270</xmax>
-        <ymax>31.2692165</ymax>
+        <xmin>34.7983594</xmin>
+        <ymin>31.2584682</ymin>
+        <xmax>34.8156669</xmax>
+        <ymax>31.2653373</ymax>
       </wgs84extent>
-      <id>s3_infill_parcels_id</id>
-      <datasource>./street_networks.gpkg|layername=s3_infill_parcels</datasource>
-      <layername>Infill Development Parcels</layername>
+      <id>s2_open_boulevard_trees_id</id>
+      <datasource>./street_networks.gpkg|layername=s2_open_boulevard_trees</datasource>
+      <layername>Shade Trees</layername>
       <srs>
         <spatialrefsys nativeFormat="Wkt">
           <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
@@ -13110,14 +13776,16 @@ def my_form_open(dialog, layer, feature):
         </spatialrefsys>
       </srs>
       <provider encoding="UTF-8">ogr</provider>
-      <renderer-v2 type="categorizedSymbol" attr="active" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
+      <renderer-v2 type="categorizedSymbol" attr="tree_kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
         <categories>
-          <category symbol="0" value="1" label="Active S3 Infill Development Parcel" render="true" />
-          <category symbol="1" value="0" label="Inactive Parcel" render="true" />
-          <category symbol="2" value="" label="Custom Parcel" render="true" />
+          <category symbol="0" value="acacia" label="Acacia (Negev Shade Tree)" render="true" />
+          <category symbol="1" value="olive" label="Olive Tree" render="true" />
+          <category symbol="2" value="ficus" label="Ficus (Dense Canopy)" render="true" />
+          <category symbol="3" value="palm" label="Date Palm" render="true" />
+          <category symbol="4" value="" label="Shade Tree (Other)" render="true" />
         </categories>
         <symbols>
-          <symbol type="fill" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
             <data_defined_properties>
               <Option type="Map">
                 <Option type="QString" name="name" value="" />
@@ -13125,18 +13793,16 @@ def my_form_open(dialog, layer, feature):
                 <Option type="QString" name="type" value="collection" />
               </Option>
             </data_defined_properties>
-            <layer class="SimpleFill" enabled="1" locked="0" pass="0">
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
               <Option type="Map">
-                <Option type="QString" name="color" value="251,146,60,24" />
-                <Option type="QString" name="style" value="solid" />
-                <Option type="QString" name="outline_color" value="234,88,12,235" />
-                <Option type="QString" name="outline_width" value="0.65" />
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="77,124,15,235" />
+                <Option type="QString" name="outline_color" value="54,83,20,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.22" />
                 <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="outline_style" value="dash" />
-                <Option type="QString" name="joinstyle" value="bevel" />
-                <Option type="QString" name="use_custom_dash" value="1" />
-                <Option type="QString" name="customdash" value="3.5;1.8" />
-                <Option type="QString" name="customdash_unit" value="MM" />
+                <Option type="QString" name="size" value="2.5" />
+                <Option type="QString" name="size_unit" value="MM" />
               </Option>
               <data_defined_properties>
                 <Option type="Map">
@@ -13147,7 +13813,7 @@ def my_form_open(dialog, layer, feature):
               </data_defined_properties>
             </layer>
           </symbol>
-          <symbol type="fill" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
             <data_defined_properties>
               <Option type="Map">
                 <Option type="QString" name="name" value="" />
@@ -13155,18 +13821,16 @@ def my_form_open(dialog, layer, feature):
                 <Option type="QString" name="type" value="collection" />
               </Option>
             </data_defined_properties>
-            <layer class="SimpleFill" enabled="1" locked="0" pass="0">
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
               <Option type="Map">
-                <Option type="QString" name="color" value="148,163,184,0" />
-                <Option type="QString" name="style" value="no" />
-                <Option type="QString" name="outline_color" value="148,163,184,235" />
-                <Option type="QString" name="outline_width" value="0.35" />
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="101,163,13,235" />
+                <Option type="QString" name="outline_color" value="63,98,18,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.22" />
                 <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="outline_style" value="dash" />
-                <Option type="QString" name="joinstyle" value="bevel" />
-                <Option type="QString" name="use_custom_dash" value="1" />
-                <Option type="QString" name="customdash" value="2.0;2.0" />
-                <Option type="QString" name="customdash_unit" value="MM" />
+                <Option type="QString" name="size" value="2.3" />
+                <Option type="QString" name="size_unit" value="MM" />
               </Option>
               <data_defined_properties>
                 <Option type="Map">
@@ -13177,7 +13841,7 @@ def my_form_open(dialog, layer, feature):
               </data_defined_properties>
             </layer>
           </symbol>
-          <symbol type="fill" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
             <data_defined_properties>
               <Option type="Map">
                 <Option type="QString" name="name" value="" />
@@ -13185,18 +13849,72 @@ def my_form_open(dialog, layer, feature):
                 <Option type="QString" name="type" value="collection" />
               </Option>
             </data_defined_properties>
-            <layer class="SimpleFill" enabled="1" locked="0" pass="0">
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
               <Option type="Map">
-                <Option type="QString" name="color" value="249,115,22,20" />
-                <Option type="QString" name="style" value="solid" />
-                <Option type="QString" name="outline_color" value="194,65,12,235" />
-                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="21,128,61,235" />
+                <Option type="QString" name="outline_color" value="20,83,45,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.25" />
                 <Option type="QString" name="outline_width_unit" value="MM" />
-                <Option type="QString" name="outline_style" value="dash" />
-                <Option type="QString" name="joinstyle" value="bevel" />
-                <Option type="QString" name="use_custom_dash" value="1" />
-                <Option type="QString" name="customdash" value="3.0;1.5" />
-                <Option type="QString" name="customdash_unit" value="MM" />
+                <Option type="QString" name="size" value="2.9" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="5,150,105,235" />
+                <Option type="QString" name="outline_color" value="6,78,59,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.25" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.7" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="34,197,94,235" />
+                <Option type="QString" name="outline_color" value="22,101,52,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.22" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.4" />
+                <Option type="QString" name="size_unit" value="MM" />
               </Option>
               <data_defined_properties>
                 <Option type="Map">
@@ -13212,22 +13930,882 @@ def my_form_open(dialog, layer, feature):
         <sizescale />
       </renderer-v2>
     </maplayer>
+    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <extent>
+        <xmin>34.7983594</xmin>
+        <ymin>31.2560691</ymin>
+        <xmax>34.8187966</xmax>
+        <ymax>31.2687375</ymax>
+      </extent>
+      <wgs84extent>
+        <xmin>34.7983594</xmin>
+        <ymin>31.2560691</ymin>
+        <xmax>34.8187966</xmax>
+        <ymax>31.2687375</ymax>
+      </wgs84extent>
+      <id>s3_connected_mixed_use_trees_id</id>
+      <datasource>./street_networks.gpkg|layername=s3_connected_mixed_use_trees</datasource>
+      <layername>Shade Trees</layername>
+      <srs>
+        <spatialrefsys nativeFormat="Wkt">
+          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
+          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
+          <srsid>3452</srsid>
+          <srid>4326</srid>
+          <authid>EPSG:4326</authid>
+          <description>WGS 84</description>
+          <projectionacronym>longlat</projectionacronym>
+          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+          <geographicflag>true</geographicflag>
+        </spatialrefsys>
+      </srs>
+      <provider encoding="UTF-8">ogr</provider>
+      <renderer-v2 type="categorizedSymbol" attr="tree_kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
+        <categories>
+          <category symbol="0" value="acacia" label="Acacia (Negev Shade Tree)" render="true" />
+          <category symbol="1" value="olive" label="Olive Tree" render="true" />
+          <category symbol="2" value="ficus" label="Ficus (Dense Canopy)" render="true" />
+          <category symbol="3" value="palm" label="Date Palm" render="true" />
+          <category symbol="4" value="" label="Shade Tree (Other)" render="true" />
+        </categories>
+        <symbols>
+          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="77,124,15,235" />
+                <Option type="QString" name="outline_color" value="54,83,20,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.22" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.5" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="101,163,13,235" />
+                <Option type="QString" name="outline_color" value="63,98,18,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.22" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.3" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="21,128,61,235" />
+                <Option type="QString" name="outline_color" value="20,83,45,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.25" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.9" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="5,150,105,235" />
+                <Option type="QString" name="outline_color" value="6,78,59,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.25" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.7" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="circle" />
+                <Option type="QString" name="color" value="34,197,94,235" />
+                <Option type="QString" name="outline_color" value="22,101,52,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.22" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="2.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+        </symbols>
+        <rotation />
+        <sizescale />
+      </renderer-v2>
+    </maplayer>
+    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="1" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <extent>
+        <xmin>34.7963370</xmin>
+        <ymin>31.2586120</ymin>
+        <xmax>34.8128890</xmax>
+        <ymax>31.2683800</ymax>
+      </extent>
+      <wgs84extent>
+        <xmin>34.7963370</xmin>
+        <ymin>31.2586120</ymin>
+        <xmax>34.8128890</xmax>
+        <ymax>31.2683800</ymax>
+      </wgs84extent>
+      <id>existing_landmarks_id</id>
+      <datasource>./street_networks.gpkg|layername=existing_landmarks</datasource>
+      <layername>Existing District Landmarks</layername>
+      <srs>
+        <spatialrefsys nativeFormat="Wkt">
+          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
+          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
+          <srsid>3452</srsid>
+          <srid>4326</srid>
+          <authid>EPSG:4326</authid>
+          <description>WGS 84</description>
+          <projectionacronym>longlat</projectionacronym>
+          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+          <geographicflag>true</geographicflag>
+        </spatialrefsys>
+      </srs>
+      <provider encoding="UTF-8">ogr</provider>
+      <renderer-v2 type="categorizedSymbol" attr="kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
+        <categories>
+          <category symbol="0" value="campus" label="University Campus" render="true" />
+          <category symbol="1" value="hospital" label="Medical Center" render="true" />
+          <category symbol="2" value="tech_park" label="Tech / Innovation Park" render="true" />
+          <category symbol="3" value="transit" label="Rail Transit Hub" render="true" />
+          <category symbol="4" value="corridor" label="Boulevard / Spine" render="true" />
+          <category symbol="5" value="neighborhood" label="Adjacent Neighborhood" render="true" />
+          <category symbol="6" value="open_land" label="Open Development Land" render="true" />
+          <category symbol="7" value="bridge" label="Key Pedestrian Bridge" render="true" />
+          <category symbol="8" value="infill_hub" label="S3 Proposed Hub" render="true" />
+          <category symbol="9" value="" label="District Landmark" render="true" />
+        </categories>
+        <symbols>
+          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="37,99,235,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.2" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="220,38,38,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.2" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="8,145,178,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.2" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="67,56,202,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="16,185,129,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="5" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="217,119,6,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="6" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="101,163,13,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="7" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="2,132,199,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="8" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="249,115,22,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.60" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="9" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="124,58,237,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+        </symbols>
+        <rotation />
+        <sizescale />
+      </renderer-v2>
+      <labeling type="simple">
+        <settings calloutsType="simple">
+          <text-style fieldName="label" isExpression="0" fontFamily="Helvetica Neue" fontSize="8.5" fontSizeUnit="Point" fontWeight="63" namedStyle="Bold" textColor="30,41,59,255" textOpacity="1">
+            <text-buffer bufferDraw="1" bufferSize="1.0" bufferSizeUnits="MM" bufferColor="255,255,255,255" bufferOpacity="0.9" bufferJoinStyle="128" />
+          </text-style>
+          <placement placement="0" dist="2.6" distUnits="MM" priority="7" />
+          <rendering drawLabels="1" obstacle="1" obstacleFactor="1" scaleVisibility="0" zIndex="8" />
+        </settings>
+      </labeling>
+    </maplayer>
+    <maplayer type="vector" geometry="Point" wkbType="Point" readOnly="0" labelsEnabled="1" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <extent>
+        <xmin>34.8051650</xmin>
+        <ymin>31.2606770</ymin>
+        <xmax>34.8171980</xmax>
+        <ymax>31.2665940</ymax>
+      </extent>
+      <wgs84extent>
+        <xmin>34.8051650</xmin>
+        <ymin>31.2606770</ymin>
+        <xmax>34.8171980</xmax>
+        <ymax>31.2665940</ymax>
+      </wgs84extent>
+      <id>s3_connected_mixed_use_landmarks_id</id>
+      <datasource>./street_networks.gpkg|layername=s3_connected_mixed_use_landmarks</datasource>
+      <layername>Proposed Hub Landmarks</layername>
+      <srs>
+        <spatialrefsys nativeFormat="Wkt">
+          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
+          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
+          <srsid>3452</srsid>
+          <srid>4326</srid>
+          <authid>EPSG:4326</authid>
+          <description>WGS 84</description>
+          <projectionacronym>longlat</projectionacronym>
+          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+          <geographicflag>true</geographicflag>
+        </spatialrefsys>
+      </srs>
+      <provider encoding="UTF-8">ogr</provider>
+      <renderer-v2 type="categorizedSymbol" attr="kind" symbollevels="0" referencescale="-1" enableorderby="0" forceraster="0">
+        <categories>
+          <category symbol="0" value="campus" label="University Campus" render="true" />
+          <category symbol="1" value="hospital" label="Medical Center" render="true" />
+          <category symbol="2" value="tech_park" label="Tech / Innovation Park" render="true" />
+          <category symbol="3" value="transit" label="Rail Transit Hub" render="true" />
+          <category symbol="4" value="corridor" label="Boulevard / Spine" render="true" />
+          <category symbol="5" value="neighborhood" label="Adjacent Neighborhood" render="true" />
+          <category symbol="6" value="open_land" label="Open Development Land" render="true" />
+          <category symbol="7" value="bridge" label="Key Pedestrian Bridge" render="true" />
+          <category symbol="8" value="infill_hub" label="S3 Proposed Hub" render="true" />
+          <category symbol="9" value="" label="District Landmark" render="true" />
+        </categories>
+        <symbols>
+          <symbol type="marker" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="37,99,235,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.2" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="220,38,38,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.2" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="8,145,178,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.2" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="3" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="67,56,202,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="4" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="16,185,129,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="5" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="217,119,6,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="6" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="101,163,13,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="7" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="2,132,199,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="8" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="star" />
+                <Option type="QString" name="color" value="249,115,22,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.60" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="4.4" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="marker" name="9" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleMarker" enabled="1" locked="0" pass="0">
+              <Option type="Map">
+                <Option type="QString" name="name" value="diamond" />
+                <Option type="QString" name="color" value="124,58,237,235" />
+                <Option type="QString" name="outline_color" value="255,255,255,245" />
+                <Option type="QString" name="outline_style" value="solid" />
+                <Option type="QString" name="outline_width" value="0.55" />
+                <Option type="QString" name="outline_width_unit" value="MM" />
+                <Option type="QString" name="size" value="3.8" />
+                <Option type="QString" name="size_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+        </symbols>
+        <rotation />
+        <sizescale />
+      </renderer-v2>
+      <labeling type="simple">
+        <settings calloutsType="simple">
+          <text-style fieldName="label" isExpression="0" fontFamily="Helvetica Neue" fontSize="8.5" fontSizeUnit="Point" fontWeight="63" namedStyle="Bold" textColor="30,41,59,255" textOpacity="1">
+            <text-buffer bufferDraw="1" bufferSize="1.0" bufferSizeUnits="MM" bufferColor="255,255,255,255" bufferOpacity="0.9" bufferJoinStyle="128" />
+          </text-style>
+          <placement placement="0" dist="2.6" distUnits="MM" priority="7" />
+          <rendering drawLabels="1" obstacle="1" obstacleFactor="1" scaleVisibility="0" zIndex="8" />
+        </settings>
+      </labeling>
+    </maplayer>
     <maplayer type="vector" geometry="Line" wkbType="LineString" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
       <extent>
         <xmin>34.7983605</xmin>
         <ymin>31.2608574</ymin>
-        <xmax>34.8145372</xmax>
-        <ymax>31.2663384</ymax>
+        <xmax>34.8059113</xmax>
+        <ymax>31.2610387</ymax>
       </extent>
       <wgs84extent>
         <xmin>34.7983605</xmin>
         <ymin>31.2608574</ymin>
-        <xmax>34.8145372</xmax>
-        <ymax>31.2663384</ymax>
+        <xmax>34.8059113</xmax>
+        <ymax>31.2610387</ymax>
       </wgs84extent>
-      <id>scenario_interventions_id</id>
-      <datasource>./street_networks.gpkg|layername=scenario_interventions</datasource>
-      <layername>Scenario Linear Interventions</layername>
+      <id>s2_open_boulevard_interventions_id</id>
+      <datasource>./street_networks.gpkg|layername=s2_open_boulevard_interventions</datasource>
+      <layername>Linear Interventions</layername>
       <srs>
         <spatialrefsys nativeFormat="Wkt">
           <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
@@ -13357,53 +14935,179 @@ def my_form_open(dialog, layer, feature):
         <sizescale />
       </renderer-v2>
     </maplayer>
-    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
-      <id>sim_config_id</id>
-      <datasource>./street_networks.gpkg|layername=sim_config</datasource>
-      <layername>Scenario Simulation Config</layername>
+    <maplayer type="vector" geometry="Line" wkbType="LineString" readOnly="0" labelsEnabled="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
+      <extent>
+        <xmin>34.7983605</xmin>
+        <ymin>31.2608574</ymin>
+        <xmax>34.8145372</xmax>
+        <ymax>31.2663384</ymax>
+      </extent>
+      <wgs84extent>
+        <xmin>34.7983605</xmin>
+        <ymin>31.2608574</ymin>
+        <xmax>34.8145372</xmax>
+        <ymax>31.2663384</ymax>
+      </wgs84extent>
+      <id>s3_connected_mixed_use_interventions_id</id>
+      <datasource>./street_networks.gpkg|layername=s3_connected_mixed_use_interventions</datasource>
+      <layername>Linear Interventions</layername>
+      <srs>
+        <spatialrefsys nativeFormat="Wkt">
+          <wkt>GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]</wkt>
+          <proj4>+proj=longlat +datum=WGS84 +no_defs</proj4>
+          <srsid>3452</srsid>
+          <srid>4326</srid>
+          <authid>EPSG:4326</authid>
+          <description>WGS 84</description>
+          <projectionacronym>longlat</projectionacronym>
+          <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+          <geographicflag>true</geographicflag>
+        </spatialrefsys>
+      </srs>
       <provider encoding="UTF-8">ogr</provider>
-    </maplayer>
-    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
-      <id>sim_archetypes_id</id>
-      <datasource>./street_networks.gpkg|layername=sim_archetypes</datasource>
-      <layername>Population Archetypes</layername>
-      <provider encoding="UTF-8">ogr</provider>
-    </maplayer>
-    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
-      <id>sim_origin_matrix_id</id>
-      <datasource>./street_networks.gpkg|layername=sim_origin_matrix</datasource>
-      <layername>Commute Origin Matrix</layername>
-      <provider encoding="UTF-8">ogr</provider>
-    </maplayer>
-    <maplayer type="vector" geometry="No geometry" wkbType="NoGeometry" readOnly="0" autoRefreshEnabled="0" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0">
-      <id>sim_citations_id</id>
-      <datasource>./street_networks.gpkg|layername=sim_citations</datasource>
-      <layername>Bibliographic Citations</layername>
-      <provider encoding="UTF-8">ogr</provider>
+      <renderer-v2 type="categorizedSymbol" attr="kind" symbollevels="1" referencescale="-1" enableorderby="0" forceraster="0">
+        <categories>
+          <category symbol="0" value="rail_crossing" label="Proposed Rail Bridge / Underpass" render="true" />
+          <category symbol="1" value="gate_removal" label="Removed Fence / Opened Perimeter" render="true" />
+          <category symbol="2" value="" label="Other Linear Intervention" render="true" />
+        </categories>
+        <symbols>
+          <symbol type="line" name="0" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleLine" enabled="1" locked="0" pass="10">
+              <Option type="Map">
+                <Option type="QString" name="line_color" value="12,74,110,255" />
+                <Option type="QString" name="line_width" value="2.60" />
+                <Option type="QString" name="line_width_unit" value="MM" />
+                <Option type="QString" name="line_style" value="solid" />
+                <Option type="QString" name="capstyle" value="round" />
+                <Option type="QString" name="joinstyle" value="round" />
+                <Option type="QString" name="use_custom_dash" value="0" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+            <layer class="SimpleLine" enabled="1" locked="0" pass="11">
+              <Option type="Map">
+                <Option type="QString" name="line_color" value="56,189,248,255" />
+                <Option type="QString" name="line_width" value="1.65" />
+                <Option type="QString" name="line_width_unit" value="MM" />
+                <Option type="QString" name="line_style" value="solid" />
+                <Option type="QString" name="capstyle" value="round" />
+                <Option type="QString" name="joinstyle" value="round" />
+                <Option type="QString" name="use_custom_dash" value="0" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="line" name="1" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleLine" enabled="1" locked="0" pass="9">
+              <Option type="Map">
+                <Option type="QString" name="line_color" value="22,163,74,255" />
+                <Option type="QString" name="line_width" value="1.45" />
+                <Option type="QString" name="line_width_unit" value="MM" />
+                <Option type="QString" name="line_style" value="solid" />
+                <Option type="QString" name="capstyle" value="flat" />
+                <Option type="QString" name="joinstyle" value="round" />
+                <Option type="QString" name="use_custom_dash" value="1" />
+                <Option type="QString" name="customdash" value="3.0;1.6" />
+                <Option type="QString" name="customdash_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+          <symbol type="line" name="2" alpha="1" clip_to_extent="1" force_rhr="0">
+            <data_defined_properties>
+              <Option type="Map">
+                <Option type="QString" name="name" value="" />
+                <Option name="properties" />
+                <Option type="QString" name="type" value="collection" />
+              </Option>
+            </data_defined_properties>
+            <layer class="SimpleLine" enabled="1" locked="0" pass="8">
+              <Option type="Map">
+                <Option type="QString" name="line_color" value="124,58,237,255" />
+                <Option type="QString" name="line_width" value="1.20" />
+                <Option type="QString" name="line_width_unit" value="MM" />
+                <Option type="QString" name="line_style" value="solid" />
+                <Option type="QString" name="capstyle" value="flat" />
+                <Option type="QString" name="joinstyle" value="round" />
+                <Option type="QString" name="use_custom_dash" value="1" />
+                <Option type="QString" name="customdash" value="2.5;1.5" />
+                <Option type="QString" name="customdash_unit" value="MM" />
+              </Option>
+              <data_defined_properties>
+                <Option type="Map">
+                  <Option type="QString" name="name" value="" />
+                  <Option name="properties" />
+                  <Option type="QString" name="type" value="collection" />
+                </Option>
+              </data_defined_properties>
+            </layer>
+          </symbol>
+        </symbols>
+        <rotation />
+        <sizescale />
+      </renderer-v2>
     </maplayer>
   </projectlayers>
   <layerorder>
     <layer id="simulation_entry_points_id" />
-    <layer id="district_landmarks_id" />
-    <layer id="base_pois_id" />
-    <layer id="planned_trees_id" />
     <layer id="s1_baseline_gates_crossings_id" />
     <layer id="s1_baseline_barriers_id" />
     <layer id="s1_baseline_streets_id" />
+    <layer id="s1_baseline_trees_id" />
+    <layer id="s2_open_boulevard_pois_id" />
     <layer id="s2_open_boulevard_gates_crossings_id" />
     <layer id="s2_open_boulevard_barriers_id" />
     <layer id="s2_open_boulevard_streets_id" />
     <layer id="s2_open_boulevard_infill_buildings_id" />
     <layer id="s2_open_boulevard_plazas_promenades_id" />
+    <layer id="s2_open_boulevard_trees_id" />
+    <layer id="s2_open_boulevard_interventions_id" />
+    <layer id="s3_connected_mixed_use_pois_id" />
+    <layer id="s3_connected_mixed_use_landmarks_id" />
     <layer id="s3_connected_mixed_use_gates_crossings_id" />
     <layer id="s3_connected_mixed_use_barriers_id" />
     <layer id="s3_connected_mixed_use_streets_id" />
     <layer id="s3_connected_mixed_use_infill_buildings_id" />
     <layer id="s3_connected_mixed_use_plazas_promenades_id" />
-    <layer id="s3_infill_parcels_id" />
+    <layer id="s3_connected_mixed_use_trees_id" />
+    <layer id="s3_connected_mixed_use_interventions_id" />
+    <layer id="existing_landmarks_id" />
+    <layer id="existing_pois_id" />
     <layer id="existing_buildings_id" />
     <layer id="context_buildings_id" />
-    <layer id="scenario_interventions_id" />
     <layer id="rail_network_id" />
     <layer id="district_zones_id" />
     <layer id="sim_config_id" />

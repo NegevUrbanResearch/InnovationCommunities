@@ -55,6 +55,9 @@ SCENARIO_CONFIGS: dict[str, dict[str, Any]] = {
         "prefix": "s1_baseline",
         "infill_table": None,
         "plaza_table": None,
+        "poi_table": None,
+        "landmark_table": None,
+        "intervention_table": None,
         "label": "Today — Fragmented Campuses",
         "subtitle": (
             "Fenced BGU & Soroka perimeters, multi-lane Ben-Gurion Blvd divide, "
@@ -65,6 +68,9 @@ SCENARIO_CONFIGS: dict[str, dict[str, Any]] = {
         "prefix": "s2_open_boulevard",
         "infill_table": "s2_open_boulevard_infill_buildings",
         "plaza_table": "s2_open_boulevard_plazas_promenades",
+        "poi_table": "s2_open_boulevard_pois",
+        "landmark_table": "s2_open_boulevard_landmarks",
+        "intervention_table": "s2_open_boulevard_interventions",
         "label": "Open Ben-Gurion Pedestrian Promenade",
         "subtitle": (
             "Tree-shaded pedestrian promenade uniting Soroka and BGU along real David "
@@ -75,6 +81,9 @@ SCENARIO_CONFIGS: dict[str, dict[str, Any]] = {
         "prefix": "s3_connected_mixed_use",
         "infill_table": "s3_connected_mixed_use_infill_buildings",
         "plaza_table": "s3_connected_mixed_use_plazas_promenades",
+        "poi_table": "s3_connected_mixed_use_pois",
+        "landmark_table": "s3_connected_mixed_use_landmarks",
+        "intervention_table": "s3_connected_mixed_use_interventions",
         "label": "Borderless Mixed-Use Innovation District",
         "subtitle": (
             "All perimeter fences removed, 4 new perpendicular shaded railway crossings, "
@@ -1511,21 +1520,19 @@ def load_interventions(
     conn: sqlite3.Connection,
     scenario_id: str,
     plaza_table: str | None,
+    intervention_table: str | None,
     ref_world: dict[str, Any] | None,
     classify_zone,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Load all scenario interventions directly from QGIS layers:
+    """Load all scenario interventions directly from per-scenario QGIS layers:
       - `<sc>_plazas_promenades` (polygon promenades, plazas, pocket parks, campus squares)
-      - `scenario_interventions` (linear `rail_crossing` & `gate_removal`, filtered by `s{1,2,3}_active`)
-      - `s3_infill_parcels` (S3 `mixed_use_infill` parcel polygons)
+      - `<sc>_interventions` (linear `rail_crossing` & `gate_removal`)
 
-    Falls back to `ref_world` ONLY if `scenario_interventions` and `s3_infill_parcels` are absent.
     Returns: (interventions_json, qgis_plaza_records)
     """
     interventions: list[dict[str, Any]] = []
     qgis_plazas: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
-    sc_pfx = SCENARIO_FLOW_PREFIX.get(scenario_id, "s1")
 
     if plaza_table and table_exists(conn, plaza_table):
         for idx, row in enumerate(fetch_table_rows(conn, plaza_table)):
@@ -1570,14 +1577,11 @@ def load_interventions(
                 }
             )
 
-    has_linear_tbl = table_exists(conn, "scenario_interventions")
-    has_parcel_tbl = table_exists(conn, "s3_infill_parcels")
+    has_linear_tbl = bool(intervention_table and table_exists(conn, intervention_table))
 
-    if has_linear_tbl:
-        for idx, row in enumerate(fetch_table_rows(conn, "scenario_interventions")):
+    if has_linear_tbl and intervention_table:
+        for idx, row in enumerate(fetch_table_rows(conn, intervention_table)):
             if not _safe_bool(row.get("active"), True):
-                continue
-            if not _safe_bool(row.get(f"{sc_pfx}_active"), False):
                 continue
             geom = decode_gpkg_geom(row.get("geom"))
             if geom is None:
@@ -1608,42 +1612,14 @@ def load_interventions(
             )
             seen_ids.add(iv_id)
 
-    if has_parcel_tbl and scenario_id == "connected_mixed_use":
-        for idx, row in enumerate(fetch_table_rows(conn, "s3_infill_parcels")):
-            if not _safe_bool(row.get("active"), True):
-                continue
-            geom = decode_gpkg_geom(row.get("geom"))
-            if geom is None:
-                continue
-            ring = extract_polygon_ring_xy(geom, close_ring=False)
-            if len(ring) < 3:
-                continue
-            _, (cx, cy) = poly_area_centroid(ring)
-            pid = str(row.get("parcel_id") or f"int_infill_qgis_{idx + 1}").strip()
-            if pid in seen_ids:
-                continue
-            raw_zone = str(row.get("zone") or "").strip()
-            zone = raw_zone if raw_zone in ALLOWED_ZONES else classify_zone(cx, cy)
-            interventions.append(
-                {
-                    "id": pid,
-                    "kind": "mixed_use_infill",
-                    "label": str(row.get("label") or pid),
-                    "geometry_type": "polygon",
-                    "geometry": ring,
-                    "zone": zone,
-                }
-            )
-            seen_ids.add(pid)
-
-    # Legacy fallback ONLY if neither QGIS intervention table exists
-    if not has_linear_tbl and not has_parcel_tbl and ref_world and isinstance(ref_world.get("interventions"), list):
+    # Legacy fallback ONLY if no per-scenario intervention table exists and ref_world is supplied
+    if not has_linear_tbl and ref_world and isinstance(ref_world.get("interventions"), list):
         for iv in ref_world["interventions"]:
             iv_id = str(iv.get("id") or "")
             iv_kind = str(iv.get("kind") or "")
             if iv_id in seen_ids:
                 continue
-            if iv_kind in ("gate_removal", "rail_crossing", "mixed_use_infill"):
+            if iv_kind in ("gate_removal", "rail_crossing"):
                 interventions.append(dict(iv))
                 seen_ids.add(iv_id)
 
@@ -1860,47 +1836,56 @@ def build_portals_from_gpkg(
 def build_landmarks(
     conn: sqlite3.Connection,
     scenario_id: str,
+    landmark_table: str | None,
     classify_zone,
     ref_world: dict[str, Any] | None = None,
     ref_baseline: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build scenario landmarks directly from QGIS `district_landmarks` (filtering `active` & `s{1,2,3}_active`)."""
-    sc_pfx = SCENARIO_FLOW_PREFIX.get(scenario_id, "s1")
-    if table_exists(conn, "district_landmarks"):
+    """Build scenario landmarks from `existing_landmarks` + optional per-scenario `<sc>_landmarks`."""
+    tables_to_read: list[str] = []
+    if table_exists(conn, "existing_landmarks"):
+        tables_to_read.append("existing_landmarks")
+    if landmark_table and table_exists(conn, landmark_table):
+        tables_to_read.append(landmark_table)
+
+    if tables_to_read:
         out: list[dict[str, Any]] = []
-        for idx, row in enumerate(fetch_table_rows(conn, "district_landmarks")):
-            if not _safe_bool(row.get("active"), True):
-                continue
-            if not _safe_bool(row.get(f"{sc_pfx}_active"), True):
-                continue
-            geom = decode_gpkg_geom(row.get("geom"))
-            if geom is None:
-                continue
-            pt_ll = _extract_point_lonlat(geom)
-            if pt_ll is None:
-                continue
-            lx, ly = lonlat_to_xy(pt_ll[0], pt_ll[1])
-            fid = _safe_int(row.get("fid"), idx + 1)
-            lid = str(row.get("landmark_id") or "").strip() or f"lm_qgis_{fid}"
-            label = str(row.get("label") or "").strip() or lid
-            raw_kind = str(row.get("kind") or "plaza").strip().lower()
-            kind = raw_kind if raw_kind in ALLOWED_LANDMARK_KINDS else "plaza"
-            raw_zone = str(row.get("zone") or "").strip()
-            zone = raw_zone if raw_zone in ALLOWED_ZONES else classify_zone(lx, ly)
-            out.append(
-                {
-                    "id": lid,
-                    "label": label,
-                    "x": r1(lx),
-                    "y": r1(ly),
-                    "lonlat": xy_to_lonlat(lx, ly),
-                    "zone": zone,
-                    "kind": kind,
-                }
-            )
+        seen_ids: set[str] = set()
+        for tbl in tables_to_read:
+            for idx, row in enumerate(fetch_table_rows(conn, tbl)):
+                if not _safe_bool(row.get("active"), True):
+                    continue
+                geom = decode_gpkg_geom(row.get("geom"))
+                if geom is None:
+                    continue
+                pt_ll = _extract_point_lonlat(geom)
+                if pt_ll is None:
+                    continue
+                lx, ly = lonlat_to_xy(pt_ll[0], pt_ll[1])
+                fid = _safe_int(row.get("fid"), idx + 1)
+                lid = str(row.get("landmark_id") or "").strip() or f"lm_qgis_{fid}"
+                if lid in seen_ids:
+                    continue
+                seen_ids.add(lid)
+                label = str(row.get("label") or "").strip() or lid
+                raw_kind = str(row.get("kind") or "plaza").strip().lower()
+                kind = raw_kind if raw_kind in ALLOWED_LANDMARK_KINDS else "plaza"
+                raw_zone = str(row.get("zone") or "").strip()
+                zone = raw_zone if raw_zone in ALLOWED_ZONES else classify_zone(lx, ly)
+                out.append(
+                    {
+                        "id": lid,
+                        "label": label,
+                        "x": r1(lx),
+                        "y": r1(ly),
+                        "lonlat": xy_to_lonlat(lx, ly),
+                        "zone": zone,
+                        "kind": kind,
+                    }
+                )
         return out
 
-    # Legacy fallback ONLY if `district_landmarks` table is missing
+    # Legacy fallback ONLY if `existing_landmarks` table is missing
     src = None
     if ref_world and isinstance(ref_world.get("landmarks"), list) and ref_world["landmarks"]:
         src = ref_world["landmarks"]
@@ -1988,6 +1973,7 @@ def build_pois_for_scenario(
     *,
     conn: sqlite3.Connection,
     scenario_id: str,
+    poi_table: str | None,
     buildings: list[dict[str, Any]],
     qgis_plazas: list[dict[str, Any]],
     ref_world: dict[str, Any] | None,
@@ -1995,18 +1981,19 @@ def build_pois_for_scenario(
     snap_node_id,
     classify_zone,
 ) -> list[dict[str, Any]]:
-    """Build complete POI list directly from QGIS `base_pois` + building-driven QGIS infill POIs & plazas."""
+    """Build complete POI list from `existing_pois` + per-scenario `<sc>_pois`, auto-synthesizing ONLY newly drawn infill buildings/plazas."""
     pois: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
-    base_plaza_pts: list[tuple[float, float]] = []
-    sc_pfx = SCENARIO_FLOW_PREFIX.get(scenario_id, "s1")
+    explicit_plaza_pts: list[tuple[float, float]] = []
+    covered_building_ids: set[str] = set()
 
-    # 1. Base non-infill POIs directly from QGIS `base_pois` table (fallback to ref_world ONLY if table missing)
-    if table_exists(conn, "base_pois"):
-        for idx, row in enumerate(fetch_table_rows(conn, "base_pois")):
+    def _load_poi_table(tbl_name: str, default_infill: bool = False) -> None:
+        for idx, row in enumerate(fetch_table_rows(conn, tbl_name)):
+            bid_val = str(row.get("building_id") or "").strip()
+            if bid_val:
+                # Track even inactive rows so disabling a POI in QGIS doesn't re-synthesize it
+                covered_building_ids.add(bid_val)
             if not _safe_bool(row.get("active"), True):
-                continue
-            if not _safe_bool(row.get(f"{sc_pfx}_active"), True):
                 continue
             geom = decode_gpkg_geom(row.get("geom"))
             if geom is None:
@@ -2018,7 +2005,7 @@ def build_pois_for_scenario(
             if not (-60.0 <= px <= WIDTH_M + 60.0 and -60.0 <= py <= HEIGHT_M + 60.0):
                 continue
             fid = _safe_int(row.get("fid"), idx + 1)
-            pid = str(row.get("poi_id") or "").strip() or f"poi_qgis_{fid}"
+            pid = str(row.get("poi_id") or "").strip() or f"poi_qgis_{tbl_name}_{fid}"
             if pid in seen_ids:
                 continue
             seen_ids.add(pid)
@@ -2035,8 +2022,9 @@ def build_pois_for_scenario(
             sh = min(1.0, max(0.0, _safe_float(row.get("shade"), 0.6) or 0.6))
             raw_pt = str(row.get("price_tier") or "mid").strip().lower()
             price_tier = raw_pt if raw_pt in ALLOWED_PRICE_TIERS else "mid"
+            is_inf = _safe_bool(row.get("is_infill"), default_infill)
 
-            rec = {
+            rec: dict[str, Any] = {
                 "id": pid,
                 "name": name,
                 "kind": kind,
@@ -2049,12 +2037,22 @@ def build_pois_for_scenario(
                 "capacity": int(cap),
                 "shade": r2(sh),
                 "price_tier": price_tier,
-                "is_infill": False,
+                "is_infill": is_inf,
             }
+            if bid_val:
+                rec["building_id"] = bid_val
             pois.append(rec)
             if kind == "shaded_plaza":
-                base_plaza_pts.append((px, py))
-    else:
+                explicit_plaza_pts.append((px, py))
+
+    # 1. Shared baseline POIs from `existing_pois` + scenario-specific POIs from `<sc>_pois`
+    has_existing_pois = table_exists(conn, "existing_pois")
+    if has_existing_pois:
+        _load_poi_table("existing_pois", default_infill=False)
+    if poi_table and table_exists(conn, poi_table):
+        _load_poi_table(poi_table, default_infill=(scenario_id == "connected_mixed_use"))
+
+    if not has_existing_pois:
         ref_base_src = ref_world if (ref_world and ref_world.get("pois")) else ref_baseline
         if ref_base_src and isinstance(ref_base_src.get("pois"), list):
             for p in ref_base_src["pois"]:
@@ -2075,9 +2073,9 @@ def build_pois_for_scenario(
                 rec["is_infill"] = False
                 pois.append(rec)
                 if rec.get("kind") == "shaded_plaza":
-                    base_plaza_pts.append((px, py))
+                    explicit_plaza_pts.append((px, py))
 
-    # 2. Building-driven infill POIs directly from QGIS infill building layers!
+    # 2. Auto-synthesize POIs ONLY for newly drawn QGIS infill buildings/plazas not already in `<sc>_pois`
     infill_bldgs = [b for b in buildings if b.get("is_infill")]
     infill_seq = 1
 
@@ -2122,7 +2120,7 @@ def build_pois_for_scenario(
             rec["building_id"] = building_id
         pois.append(rec)
 
-    # Add pocket park / campus square infill POIs when infill buildings exist (or in S3)
+    # Add pocket park / campus square infill POIs ONLY if not already covered by an explicit shaded_plaza POI
     if infill_bldgs or scenario_id == "connected_mixed_use":
         for pl in qgis_plazas:
             raw_k = pl["raw_kind"]
@@ -2130,7 +2128,7 @@ def build_pois_for_scenario(
             if raw_k == "pedestrian_promenade" or pl_id.startswith("int_poi_prom_"):
                 continue
             cx, cy = pl["centroid"]
-            if any(math.hypot(cx - bx, cy - by) < 18.0 for bx, by in base_plaza_pts):
+            if any(math.hypot(cx - bx, cy - by) < 18.0 for bx, by in explicit_plaza_pts):
                 continue
             cap = max(80, min(260, int(round(pl["area_m2"] / 18.0))))
             add_infill_poi(
@@ -2146,14 +2144,16 @@ def build_pois_for_scenario(
                 price_tier="free",
             )
 
-    # Generate primary + ground-floor POIs for every QGIS infill building
+    # Generate primary + ground-floor POIs ONLY for newly drawn QGIS infill buildings not already in `<sc>_pois`
     for b in infill_bldgs:
+        bid = str(b["id"])
+        if bid in covered_building_ids:
+            continue
         cx, cy = float(b["centroid"][0]), float(b["centroid"][1])
         zone = str(b.get("zone") or classify_zone(cx, cy))
         cat = str(b.get("category") or "mixed_use_infill")
         lu = str(b.get("land_use") or CATEGORY_TO_LAND_USE.get(cat, "mixed_use"))
         bname = str(b.get("name") or "").strip()
-        bid = str(b["id"])
         est_res = int(b.get("est_residents") or 0)
         est_jobs = int(b.get("est_jobs_visitors") or 0)
 
@@ -2965,16 +2965,17 @@ def sync_from_qgis(
             for b in all_buildings:
                 b["node_id"] = snap_node_id(float(b["centroid"][0]), float(b["centroid"][1]))
 
-            # Interventions directly from QGIS plazas, linear interventions, and S3 infill parcels
+            # Interventions directly from per-scenario QGIS plazas & linear interventions
             interventions, qgis_plazas = load_interventions(
                 conn=conn,
                 scenario_id=sid,
                 plaza_table=plaza_table,
+                intervention_table=cfg.get("intervention_table"),
                 ref_world=ref_worlds.get(sid),
                 classify_zone=classify_zone,
             )
 
-            # Portals (from QGIS simulation_entry_points), Landmarks (district_landmarks), and POIs (base_pois + infill)
+            # Portals (simulation_entry_points), Landmarks (existing + <sc>_landmarks), and POIs (existing + <sc>_pois)
             portals, portal_summary = build_portals_from_gpkg(
                 conn=conn,
                 scenario_id=sid,
@@ -2985,6 +2986,7 @@ def sync_from_qgis(
             landmarks = build_landmarks(
                 conn=conn,
                 scenario_id=sid,
+                landmark_table=cfg.get("landmark_table"),
                 classify_zone=classify_zone,
                 ref_world=ref_worlds.get(sid),
                 ref_baseline=ref_baseline,
@@ -2992,6 +2994,7 @@ def sync_from_qgis(
             pois = build_pois_for_scenario(
                 conn=conn,
                 scenario_id=sid,
+                poi_table=cfg.get("poi_table"),
                 buildings=all_buildings,
                 qgis_plazas=qgis_plazas,
                 ref_world=ref_worlds.get(sid),
@@ -3249,7 +3252,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--ref-dir",
         type=Path,
         default=None,
-        help="Optional legacy fallback directory (not needed when GeoPackage contains all 27 tables).",
+        help="Optional legacy fallback directory (not needed when GeoPackage contains all 32 tables).",
     )
     parser.add_argument(
         "--scenarios",

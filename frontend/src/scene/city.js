@@ -1477,10 +1477,26 @@ export class CityBuilder {
       );
 
       // 1. Extra S3 infill buildings & 10-15 story high-rises (1:1 from QGIS-synced bundle)
-      const z1Site = (sc.interventions || []).find((iv) => iv.id === 'int_infill_Z1_bgu_north_quarter');
-      const z1Poly = z1Site?.geometry?.length >= 3 ? z1Site.geometry : null;
       const displayBuildings = sc.extra_buildings || [];
       this._buildBuildingBatch(displayBuildings, infillBuildingsGroup, true);
+
+      // Collect infill clip zones (infill building footprints buffered 4m + shaded plazas/parks)
+      // to hide overlapping satellite-photo canopy trees when this scenario is active.
+      const infillClipZones = [];
+      for (let i = 0; i < displayBuildings.length; i++) {
+        const fp = displayBuildings[i]?.[1];
+        if (fp && fp.length >= 3) {
+          infillClipZones.push(this._makeClipZone(fp, 4.0));
+        }
+      }
+      if (displayBuildings.length > 0) {
+        for (const iv of sc.interventions || []) {
+          if (iv.kind === 'shaded_plaza' && iv.geometry?.length >= 3) {
+            infillClipZones.push(this._makeClipZone(iv.geometry, 0.0));
+          }
+        }
+      }
+      const hasInfillClip = infillClipZones.length > 0;
 
       // 2. Street Network Ribbons
       const roadItems = [];
@@ -1753,12 +1769,13 @@ export class CityBuilder {
       }
       this.bridgeSegments.push(segList);
 
-      // 6. Sculpted Instanced 3D Shade Trees (1:1 from QGIS planned_trees via bundle)
+      // 6. Sculpted Instanced 3D Shade Trees (1:1 from QGIS per-scenario *_trees layers via bundle)
       const anchors = sc.tree_anchors || [];
       this._buildTrees(treesGroup, anchors, treeKinds, sIdx);
 
       this.scenarioGroups.push({
-        z1Poly,
+        hasInfillClip,
+        infillClipZones,
         root: scRoot,
         infillBuildingsGroup,
         treesGroup,
@@ -1886,6 +1903,26 @@ export class CityBuilder {
     this.lanternMaterials.push({ mat: lanternMat, mesh: lanternInst });
   }
 
+  _makeClipZone(poly, pad = 0) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const px = poly[i][0], py = poly[i][1];
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+    }
+    return {
+      poly,
+      pad,
+      padSq: pad * pad,
+      minX: minX - pad,
+      minY: minY - pad,
+      maxX: maxX + pad,
+      maxY: maxY + pad,
+    };
+  }
+
   _pointInPoly(poly, x, y) {
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -1896,17 +1933,48 @@ export class CityBuilder {
     return inside;
   }
 
+  _pointInClipZone(zone, x, y) {
+    if (x < zone.minX || x > zone.maxX || y < zone.minY || y > zone.maxY) return false;
+    const poly = zone.poly;
+    if (this._pointInPoly(poly, x, y)) return true;
+    if (zone.padSq <= 0) return false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const ax = poly[j][0], ay = poly[j][1];
+      const bx = poly[i][0], by = poly[i][1];
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / lenSq)) : 0;
+      const px = ax + t * dx, py = ay + t * dy;
+      const ex = x - px, ey = y - py;
+      if (ex * ex + ey * ey <= zone.padSq) return true;
+    }
+    return false;
+  }
+
   addPhotoCanopy(image) {
     const canopy = sampleCanopy(image, this.bundle);
-    const z1Poly = this.scenarioGroups.find(group => group.z1Poly)?.z1Poly || null;
-    if (z1Poly) {
-      const inside = canopy.filter(t => this._pointInPoly(z1Poly, t[0], t[1]));
+    const clipZones = this.scenarioGroups.flatMap(group => group.infillClipZones || []);
+    if (clipZones.length > 0) {
+      const isClipped = (t) => {
+        for (let i = 0; i < clipZones.length; i++) {
+          if (this._pointInClipZone(clipZones[i], t[0], t[1])) return true;
+        }
+        return false;
+      };
+      const inside = [];
+      const outside = [];
+      for (let i = 0; i < canopy.length; i++) {
+        if (isClipped(canopy[i])) inside.push(canopy[i]);
+        else outside.push(canopy[i]);
+      }
       this.originalCampusTrees = new THREE.Group();
       this.photoTrees.add(this.originalCampusTrees);
       this._buildTrees(this.originalCampusTrees, inside, ['olive'], 0);
-      this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].z1Poly;
+      this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].hasInfillClip;
+      this._buildTrees(this.photoTrees, outside, ['olive'], 0);
+    } else {
+      this._buildTrees(this.photoTrees, canopy, ['olive'], 0);
     }
-    this._buildTrees(this.photoTrees, z1Poly ? canopy.filter(t => !this._pointInPoly(z1Poly, t[0], t[1])) : canopy, ['olive'], 0);
     this.photoTrees.visible = this.layerVis.trees;
   }
 
@@ -2049,7 +2117,9 @@ export class CityBuilder {
 
   _applyLayerVisibility() {
     this.photoTrees.visible = this.layerVis.trees;
-    if (this.originalCampusTrees) this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].z1Poly;
+    if (this.originalCampusTrees) {
+      this.originalCampusTrees.visible = !this.scenarioGroups[this.activeScenario].hasInfillClip;
+    }
     this.baseBuildingsGroup.visible = this.layerVis.buildings;
     this.surroundingGroup.visible = this.layerVis.buildings && this.layerVis.surroundingBuildings;
     this.boundaryGroup.visible = this.layerVis.districtBoundary;

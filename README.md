@@ -69,9 +69,9 @@ See [Today summary](simulation/data/runs/baseline/summary.json), [Open Ben-Gurio
 │   ├── requirements.txt
 │   ├── data/
 │   │   ├── qgis/
-│   │   │   ├── street_networks.gpkg            # Single source of truth (27 OGC GeoPackage 1.3.1 tables)
-│   │   │   ├── beer_sheva_street_networks.qgs  # Pre-styled QGIS 3/4 project (28 layers incl. Google Satellite)
-│   │   │   └── styles/*.qml                    # 15 coordinated QGIS 3/4 QML symbology files
+│   │   │   ├── street_networks.gpkg            # Single source of truth (32 OGC GeoPackage 1.3.1 tables)
+│   │   │   ├── beer_sheva_street_networks.qgs  # Pre-styled QGIS 3/4 project (33 layers incl. Google Satellite)
+│   │   │   └── styles/*.qml                    # 14 coordinated QGIS 3/4 QML symbology files
 │   │   └── runs/{baseline,open_boulevard,connected_mixed_use}/
 │   │       ├── summary.json                    # Full 38k-agent KPIs, hourly series, encounter matrix
 │   │       ├── replay_data.json.gz             # 4,000-agent stratified 30s replay trajectories
@@ -101,7 +101,7 @@ See [Today summary](simulation/data/runs/baseline/summary.json), [Open Ben-Gurio
 
 ## Data & QGIS Single Source of Truth
 
-All geographic inputs, demographic parameters, and bibliographic citations reside in **`simulation/data/qgis/street_networks.gpkg`** (OGC GeoPackage 1.3.1, CRS **EPSG:4326 / WGS 84**, 27 editable tables: 23 spatial vector layers + 4 non-spatial attribute tables).
+All geographic inputs, demographic parameters, and bibliographic citations reside in **`simulation/data/qgis/street_networks.gpkg`** (OGC GeoPackage 1.3.1, CRS **EPSG:4326 / WGS 84**, 32 editable tables: 28 spatial vector layers + 4 non-spatial attribute tables), organized in `beer_sheva_street_networks.qgs` so every scenario-specific layer (streets, gates/crossings, barriers, POIs, landmarks, infill buildings, plazas, shade trees, and linear interventions) lives inside its own Scenario group.
 
 ### Editing in QGIS
 
@@ -109,7 +109,7 @@ All geographic inputs, demographic parameters, and bibliographic citations resid
 2. Every vector layer and parameter table is editable (`readOnly="0"`): select a layer, click **Toggle Editing**, edit geometries or attributes, and save.
 3. Run `simulate.py --sync-qgis`, `validate.py --all`, or `npm run dev`/`build`—each reads directly from `street_networks.gpkg` via an ephemeral temp directory (or inspect generated JSONs manually into any directory via `python3 simulation/scripts/sync_from_qgis.py --out-dir /tmp/qgis_out --verify`).
 
-### GeoPackage Tables (`street_networks.gpkg`, 27 Tables)
+### GeoPackage Tables (`street_networks.gpkg`, 32 Tables)
 
 #### Non-Spatial Simulation Parameter Tables (`data_type='attributes'`)
 
@@ -120,31 +120,36 @@ All geographic inputs, demographic parameters, and bibliographic citations resid
 | `sim_origin_matrix` | 18 | 3 scenarios × 6 archetypes commute counts (`scenario`, `archetype_id`, `center_israel_train`, `greater_beersheba_commuter`, `adjacent_neighborhood_b`, `district_live_work`) |
 | `sim_citations` | 15 | Bibliographic demographic & rail sources (`source_id`, `title`, `organization`, `url`, `year`, `figure_used`) |
 
-#### Spatial Layers (`data_type='features'`, EPSG:4326)
+#### Spatial Layers (`data_type='features'`, EPSG:4326 — 28 Layers)
 
 | Group / Table Name | Geometry | Features | Description |
 | --- | --- | ---: | --- |
 | `simulation_entry_points` | Point | 10 | Rail, arterial car/bus, and walk/bike district portals with S1/S2/S3 daily inflow & outflow |
-| `base_pois` | Point | 302 | 298 baseline OSM amenities/stops + 4 S2/S3 Ben-Gurion Promenade POIs (`s1/s2/s3_active`) |
-| `district_landmarks` | Point | 15 | 11 baseline + 4 S3 infill hub landmarks (`s1/s2/s3_active`) |
-| `planned_trees` | Point | 785 | Deduplicated 3D shade trees across S1 (72), S2 (227), and S3 (706, incl. Chyutin Forum & park); unchecked by default in `.qgs` |
-| `s1_baseline_streets` | LineString | 3,247 | Scenario 1 street, road, sidewalk, bike lane, crossing & bridge network |
 | `s1_baseline_gates_crossings` | Point | 119 | Scenario 1 active campus gates and pedestrian crossings |
 | `s1_baseline_barriers` | LineString | 7 | Scenario 1 perimeter fences, Ben-Gurion divider & rail corridor |
-| `s2_open_boulevard_streets` | LineString | 3,317 | Scenario 2 network with David Ben-Gurion Shaded Pedestrian Promenade |
-| `s2_open_boulevard_infill_buildings` | Polygon | 0 | Editable Scenario 2 infill building layer (empty by default; add buildings in QGIS) |
+| `s1_baseline_streets` | LineString | 3,247 | Scenario 1 street, road, sidewalk, bike lane, crossing & bridge network |
+| `s1_baseline_trees` | Point | 72 | Scenario 1 shade trees (unchecked by default in `.qgs`) |
+| `s2_open_boulevard_pois` | Point | 4 | Scenario 2 Ben-Gurion Shaded Promenade cafes & plazas (`poi_prom_01..04`) |
 | `s2_open_boulevard_gates_crossings` | Point | 120 | Scenario 2 outer campus gates and Ben-Gurion crossings |
 | `s2_open_boulevard_barriers` | LineString | 7 | Scenario 2 barriers (Ben-Gurion fences/divider marked `active=0`) |
+| `s2_open_boulevard_streets` | LineString | 3,317 | Scenario 2 network with David Ben-Gurion Shaded Pedestrian Promenade |
+| `s2_open_boulevard_infill_buildings` | Polygon | 0 | Editable Scenario 2 infill building layer (empty by default; add buildings in QGIS) |
 | `s2_open_boulevard_plazas_promenades` | Polygon | 3 | Scenario 2 Ben-Gurion Promenade & shaded plazas |
-| `s3_connected_mixed_use_streets` | LineString | 3,494 | Scenario 3 borderless planar grid, 4 rail bridges, Chyutin North Campus walks & infill links |
-| `s3_connected_mixed_use_infill_buildings` | Polygon | 373 | Scenario 3 proposed infill buildings (includes the 11 Chyutin North Campus wings `b_infill_001`–`011`) |
+| `s2_open_boulevard_trees` | Point | 227 | Scenario 2 shade trees (unchecked by default in `.qgs`) |
+| `s2_open_boulevard_interventions` | LineString | 1 | Scenario 2 Ben-Gurion fence-removal corridor |
+| `s3_connected_mixed_use_pois` | Point | 649 | Scenario 3 Ben-Gurion promenade POIs (4) + all 645 editable infill building & park amenities |
+| `s3_connected_mixed_use_landmarks` | Point | 4 | Scenario 3 proposed infill hub landmarks |
 | `s3_connected_mixed_use_gates_crossings` | Point | 53 | Scenario 3 crossings (0 active perimeter gates) |
 | `s3_connected_mixed_use_barriers` | LineString | 7 | Scenario 3 barriers (all fences `active=0`; `bar_rail_corridor` stays `active=1`) |
+| `s3_connected_mixed_use_streets` | LineString | 3,494 | Scenario 3 borderless planar grid, 4 rail bridges, Chyutin North Campus walks & infill links |
+| `s3_connected_mixed_use_infill_buildings` | Polygon | 373 | Scenario 3 proposed infill buildings (includes the 11 Chyutin North Campus wings `b_infill_001`–`011`) |
 | `s3_connected_mixed_use_plazas_promenades` | Polygon | 13 | Scenario 3 promenades, shaded plazas, 8 pocket parks & 2 North Campus squares |
-| `s3_infill_parcels` | Polygon | 33 | Scenario 3 unique mixed-use infill development parcel boundaries (`int_infill_*`) |
+| `s3_connected_mixed_use_trees` | Point | 706 | Scenario 3 shade trees incl. Chyutin North Campus Forum & park (unchecked by default in `.qgs`) |
+| `s3_connected_mixed_use_interventions` | LineString | 6 | Scenario 3 linear interventions (4 proposed rail crossings/skywalks + 2 fence-removal corridors) |
+| `existing_landmarks` | Point | 11 | Shared baseline named district landmarks |
+| `existing_pois` | Point | 298 | Shared baseline OSM amenities, campus anchors, transit stops & hospital entrances |
 | `existing_buildings` | Polygon | 1,561 | Existing Innovation District & adjacent core buildings (`is_infill=0`; 2.87M m² GFA) |
 | `context_buildings` | Polygon | 4,274 | Surrounding Be'er Sheva urban context buildings (6.74M m² GFA) |
-| `scenario_interventions` | LineString | 6 | 4 proposed rail bridges/skywalks + 2 fence-removal corridors (`s1/s2/s3_active`) |
 | `rail_network` | LineString | 68 | Israel Railways track segments |
 | `district_zones` | Polygon | 8 | 7 functional district zones + official Innovation District boundary (`campus_precinct` column) |
 
@@ -153,7 +158,7 @@ All geographic inputs, demographic parameters, and bibliographic citations resid
 - **Entry Points (`simulation_entry_points`):** `portal_id`, `label`, `mode` (`rail` | `car_bus` | `walk_bike`), `origin_bucket` (`center_israel_train` | `greater_beersheba_commuter` | `adjacent_neighborhood_b`), `zone`, `weight`, `active` (`1`/`0`), `s{1,2,3}_daily_inflow`, `s{1,2,3}_daily_outflow`, `s{1,2,3}_daily_total`, `peak_am_inflow_hr` (`8`), `peak_pm_outflow_hr` (`18`), `notes`. Totals: **35,763** daily external inflow in S1/S2 (3,800 rail + 20,552 car/bus + 11,411 walk/bike) and **28,498** in S3 (2,660 rail + 15,499 car/bus + 10,339 walk/bike).
 - **Buildings (unified across all 4 building layers):** `building_id`, `osm_id`, `name`, `zone`, `infill_parcel`, `land_use` (`mixed_use`, `residential`, `dormitory`, `academic`, `hospital`, `office_tech`, `commercial`, `civic_kindergarten`, `transit`, `other`), `category`, `is_mixed_use`, `ground_floor_use`, `upper_floor_use`, `is_infill`, `is_highrise`, `height_m`, `levels`, `podium_height_m`, `height_source`, `area_m2`, `gfa_m2`, `pop_density_per_1000m2`, `est_residents`, `est_jobs_visitors`, `est_daily_pop`, `dominant_archetype`. Existing district totals: 1,561 buildings (45,349 est. residents, 40,921 est. jobs/visitors); S3 infill totals: 373 buildings, 968,534 m² GFA (13,026 est. residents, 28,594 est. jobs/visitors).
 - **Streets (`*_streets`):** `hierarchy_tier` (`1_arterial`..`4_pedestrian_cycling`), `element_type` (`arterial_primary`, `arterial_secondary`, `collector_tertiary`, `local_residential`, `living_street`, `service_road`, `promenade`, `pedestrian_bridge`, `bikelane_cycleway`, `sidewalk`, `crossing`, `pedestrian_street`, `footway`, `path_track`, `steps`, `infill_connector`), `mode_group`, `kind`, `highway`, `zone`, `corridor_tag`, `width_m`, `length_m`, `shade`, `barrier_friction_s`, `is_promenade`, `is_bridge`, `is_crossing`, `is_gate_link`, `is_new_in_scenario`, `source`, plus recovered OSM tags (`osm_way_id`, `name_en`, `name_he`, `sidewalk_tag`, `cycleway_tag`, `crossing_type`, `lanes`, `oneway`, `maxspeed`, `surface`, `lit`).
-- **Coordinated QML Symbology (`simulation/data/qgis/styles/*.qml`):** 15 QGIS 3.x/4.x QML styles — white-haloed mode markers & flow labels (`entry_points.qml`), categorized amenities & haloed landmarks (`base_pois.qml`, `district_landmarks.qml`), muted stone/pastel existing buildings (`buildings_existing.qml`), high-contrast vibrant infill buildings (`buildings_infill.qml`), subtle neutral context footprints (`buildings_context.qml`), cased amber/ochre arterials + emerald promenades + sky-blue bridges + violet bike lanes (`streets_hierarchy.qml`), dashed crimson active barriers (`barriers.qml`), dashed orange S3 parcels (`infill_parcels.qml`), and olive/sage/emerald shade trees (`planned_trees.qml`).
+- **Coordinated QML Symbology (`simulation/data/qgis/styles/*.qml`):** 14 QGIS 3.x/4.x QML styles — white-haloed mode markers & flow labels (`entry_points.qml`), categorized amenities & haloed landmarks (`base_pois.qml`, `district_landmarks.qml`), muted stone/pastel existing buildings (`buildings_existing.qml`), high-contrast vibrant infill buildings (`buildings_infill.qml`), subtle neutral context footprints (`buildings_context.qml`), cased amber/ochre arterials + emerald promenades + sky-blue bridges + violet bike lanes (`streets_hierarchy.qml`), dashed crimson active barriers (`barriers.qml`), cased sky-blue rail bridges & dashed emerald fence removals (`scenario_interventions.qml`), and olive/sage/emerald shade trees (`planned_trees.qml`).
 
 ---
 
