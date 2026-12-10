@@ -18,9 +18,9 @@ All spatial layers and population parameters live in one editable QGIS GeoPackag
 | **Open Ben-Gurion** | `open_boulevard` | Opens campus edges along David Ben-Gurion Boulevard and adds a shaded pedestrian promenade with ten crossings between BGU and Soroka; railway connectivity stays unchanged. |
 | **Connected Mixed-Use** | `connected_mixed_use` | Keeps the promenade, replaces perimeter fences with permeable double-sided edge housing along Ben-Gurion Boulevard, preserves the Chyutin North Campus courts, adds four shaded railway crossings, introduces zero-lot desert courtyard ("Kasbah / rug") blocks aligned to `-28.5° / +61.5°` across redeveloped parking lots and northeast quarters with a `55 m` office/academic railway acoustic buffer, adds eight shaded pocket parks, and shifts a share of external commuters into inside-district live-work housing. |
 
-### Simulated Population (38,000+ Daily Agents)
+### Simulated Population (37,633 Daily Agents)
 
-Each run models 38,000 baseline daily people on a busy academic weekday (scaling to 38,754 in Connected Mixed-Use when QGIS building-density scaling is enabled via `--use-qgis-density`), reusing paired agent IDs, roles, and random seeds across scenarios so the same modeled individuals can be compared directly. Baseline counts, origin matrices, and bibliographic citations live directly in the editable `sim_*` parameter tables inside `simulation/data/qgis/street_networks.gpkg`.
+Each run models 37,633 daily people on a busy academic weekday (CBS 2022 census residents; origins from Decell/PGL GPS arrivals; 1,000 inbound rail commuters/day) (totals scale with building density when `--use-qgis-density` is enabled), reusing paired agent IDs, roles, and random seeds across scenarios so the same modeled individuals can be compared directly. Baseline counts, origin matrices, and bibliographic citations live directly in the editable `sim_*` parameter tables inside `simulation/data/qgis/street_networks.gpkg`.
 
 | Archetype | ID | Baseline Daily Agents |
 | --- | --- | ---: |
@@ -29,7 +29,7 @@ Each run models 38,000 baseline daily people on a busy academic weekday (scaling
 | Soroka Medical Staff | `soroka_staff` | 4,100 |
 | Soroka Patients & Visitors | `soroka_visitor` | 6,100 |
 | Gav-Yam Tech & ICT Workers | `gavyam_worker` | 4,000 |
-| District Residents | `district_resident` | 7,500 |
+| District Residents | `district_resident` | 7,133 |
 
 ### How a Simulated Day & Decision Model Work
 
@@ -95,7 +95,7 @@ See [Today summary](simulation/data/runs/baseline/summary.json), [Open Ben-Gurio
     └── src/                                    # Vite + Three.js + Takram Atmosphere 3D web viewer
 ```
 
-> **Zero persistent intermediate JSONs (ephemeral temp-directory lifecycle):** `simulation/data/` stores **only `qgis/` and `runs/`**. Whenever `simulate.py`, `validate.py`, `run_tars.py`, or `frontend/scripts/export_app_data.py` runs, it materializes temporary `world_*.json`, `context_surroundings.json`, `population_spec.json`, and `population_from_qgis.json` files from `street_networks.gpkg` inside a `tempfile.TemporaryDirectory()` and automatically deletes them in `finally:` right after finishing—leaving zero derived JSON files behind in `simulation/data/`.
+> **Zero persistent intermediate JSONs (ephemeral temp-directory lifecycle):** `simulation/data/` stores **only `qgis/`, `runs/` and the three population input files listed under *Population inputs outside the GeoPackage***. Whenever `simulate.py`, `validate.py`, `run_tars.py`, or `frontend/scripts/export_app_data.py` runs, it materializes temporary `world_*.json`, `context_surroundings.json`, `population_spec.json`, and `population_from_qgis.json` files from `street_networks.gpkg` inside a `tempfile.TemporaryDirectory()` and automatically deletes them in `finally:` right after finishing—leaving zero derived JSON files behind in `simulation/data/`.
 
 ---
 
@@ -118,7 +118,19 @@ All geographic inputs, demographic parameters, and bibliographic citations resid
 | `sim_config` | 3 | Per-scenario toggles (`scenario`, `label`, `visual_sample_size`, `use_qgis_building_density`, `use_qgis_portal_inflows`, `total_daily_pop_override`) |
 | `sim_archetypes` | 6 | Population archetypes (`archetype_id`, `label`, `baseline_daily_pop`, `s3_conv_train`, `s3_conv_car`, `s3_conv_neighb`, `density_source`) |
 | `sim_origin_matrix` | 18 | 3 scenarios × 6 archetypes commute counts (`scenario`, `archetype_id`, `center_israel_train`, `greater_beersheba_commuter`, `adjacent_neighborhood_b`, `district_live_work`) |
-| `sim_citations` | 15 | Bibliographic demographic & rail sources (`source_id`, `title`, `organization`, `url`, `year`, `figure_used`) |
+| `sim_citations` | 18 | Bibliographic demographic & rail sources (`source_id`, `title`, `organization`, `url`, `year`, `figure_used`) |
+
+#### Population inputs outside the GeoPackage
+
+The GeoPackage holds every number the generator uses. Three tracked files next to it hold what has no table column:
+
+| File | Content |
+| --- | --- |
+| `simulation/data/population_provenance.json` | Narrative provenance merged into the synthesized `population_spec.json` (`archetype_derivation`, `origin_derivation`, `resident_census_profile`, rail-calibration GPS figures). Written by `scripts/write_spec_to_gpkg.py`. |
+| `simulation/data/gps_schedule_profiles.json` | Aggregate arrival-hour and stay-per-visit profiles from the Decell/PGL GPS study (source `decell_pgl_gps`), used by `population.py` for visit windows. |
+| `simulation/data/origin_buckets_cbs.csv` | CBS statistical area to origin bucket mapping (`build_origin_buckets.py`). |
+
+To revise the population, rebuild a spec with `build_origin_buckets.py`, `derive_origins.py`, `apply_census_residents.py` and `apply_gps_origins.py`, then write it into the GeoPackage with `python3 simulation/scripts/write_spec_to_gpkg.py --spec <revised_spec.json>`. That script updates `sim_archetypes`, `sim_origin_matrix`, `sim_citations` and the `simulation_entry_points` daily inflows together (population.py rescales the origin matrix to the portal inflows when they differ by more than 1 %).
 
 #### Spatial Layers (`data_type='features'`, EPSG:4326 — 28 Layers)
 

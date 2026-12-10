@@ -34,6 +34,8 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from decisions import DEFAULT_ENDPOINT, DecisionEngine, DecisionRequest, DecisionResult
 from population import (
+    district_boundary_for_world,
+    point_in_polygon,
     ARCHETYPES,
     ORIGIN_BUCKETS,
     ROLE_TO_IDX,
@@ -56,6 +58,7 @@ from population import (
 )
 from routing import RoadGraph, Route
 from templates import (
+    build_campus_barrier_checker,
     COMMUNITY_GROUP,
     DEFAULT_COMMUTE_MIN,
     ENCLOSED_CAMPUSES,
@@ -113,6 +116,7 @@ FLOW_ZONES: Tuple[str, ...] = (
     "infill_north",
     "station",
     "neighborhood_b",
+    "other_district",
 )
 _WORLD_TO_FLOW_ZONE: Dict[str, int] = {
     "soroka_hospital": 0,
@@ -125,7 +129,7 @@ _WORLD_TO_FLOW_ZONE: Dict[str, int] = {
 
 
 def _build_node_macro_zones(world: dict, graph: RoadGraph, has_infill: bool) -> List[int]:
-    """Map every graph node cleanly to one of the 6 canonical FLOW_ZONES (0..5)."""
+    """Map every graph node to one of the 7 FLOW_ZONES (0..6; 6 = other_district)."""
     infill_nodes: set[int] = set()
     if has_infill:
         for b in world.get("buildings", ()):
@@ -150,7 +154,6 @@ def _build_node_macro_zones(world: dict, graph: RoadGraph, has_infill: bool) -> 
             z_cnt[fi] += 1
     z_cx = [z_sum_x[i] / max(1, z_cnt[i]) for i in range(6)]
     z_cy = [z_sum_y[i] / max(1, z_cnt[i]) for i in range(6)]
-    valid_fallback = [i for i in range(6) if z_cnt[i] > 0 and (has_infill or i != 3)]
 
     out = [1] * graph.n_nodes
     for nid in range(graph.n_nodes):
@@ -169,49 +172,47 @@ def _build_node_macro_zones(world: dict, graph: RoadGraph, has_infill: bool) -> 
             d_bgu = (x - z_cx[1]) ** 2 + (y - z_cy[1]) ** 2
             out[nid] = 0 if d_sor < d_bgu else 1
             continue
-        best_i = 1
-        best_d2 = 1e30
-        for i in valid_fallback:
-            d2 = (x - z_cx[i]) ** 2 + (y - z_cy[i]) ** 2
-            if d2 < best_d2:
-                best_d2 = d2
-                best_i = i
-        out[nid] = best_i
+        # district_surround (outside every zone polygon): explicit membership by precinct, not by
+        # nearest zone centroid (v4 fix: the centroid rule put Neighborhood G, the north residential
+        # strip and the east IDF area into "bgu"/"gavyam"/"soroka" and inflated zonal KPIs).
+        # Neighborhood B/D street nodes -> neighborhood_b, station hub -> station, all other
+        # precincts (Neighborhood G, north_res, east_idf, bgu_north strip, plain streets) ->
+        # other_district (6), which takes part in no named zonal pair.
+        campus = resolve_campus_area(str(wz), x, y)
+        if campus == "neighb_bd":
+            out[nid] = 5
+        elif campus == "train_hub":
+            out[nid] = 4
+        else:
+            out[nid] = 6
     return out
 
 
-def _build_campus_barrier_checker(world: dict):
-    """Build a fast predicate(src_campus, dst_campus) -> bool from active world barriers."""
-    active_ids = {str(b.get("id", "")) for b in world.get("barriers", ()) if b.get("active")}
-    bgu_south_g = "bar_bgu_south_fence" in active_ids
-    bgu_other_g = "bar_bgu_perimeter_other" in active_ids
-    sor_north_g = "bar_soroka_north_fence" in active_ids
-    sor_other_g = "bar_soroka_perimeter_other" in active_ids
-    gav_g = "bar_gavyam_fence" in active_ids
+# Zones used only when the official district boundary polygon is unavailable.
+DISTRICT_FALLBACK_ZONES = frozenset(
+    ("bgu_campus", "soroka_hospital", "gavyam_tech", "train_station", "ben_gurion_blvd", "north_innovation_open")
+)
 
-    def is_gated(src_c: str, dst_c: str) -> bool:
-        if src_c == dst_c:
-            return False
-        pair = (src_c, dst_c)
-        if pair == ("bgu_main", "promenade") or pair == ("promenade", "bgu_main"):
-            return bgu_south_g
-        if pair == ("soroka", "promenade") or pair == ("promenade", "soroka"):
-            return sor_north_g
-        if pair == ("bgu_main", "soroka") or pair == ("soroka", "bgu_main"):
-            return bgu_south_g or sor_north_g
-        src_g = (
-            (src_c == "bgu_main" and bgu_other_g)
-            or (src_c == "soroka" and sor_other_g)
-            or (src_c == "gavyam" and gav_g)
-        )
-        dst_g = (
-            (dst_c == "bgu_main" and bgu_other_g)
-            or (dst_c == "soroka" and sor_other_g)
-            or (dst_c == "gavyam" and gav_g)
-        )
-        return src_g or dst_g
 
-    return is_gated
+def _build_node_in_district_mask(graph: RoadGraph, world: dict, world_path: Path) -> Tuple[np.ndarray, str]:
+    """Boolean mask over graph nodes: True when the node lies inside the Innovation District.
+
+    Uses the official boundary (OSM way 789808035, 'Be'er Sheva Innovation District'), stored in the
+    GeoPackage `district_zones` layer and synced to world meta; falls back to the district zones.
+    """
+    poly = district_boundary_for_world(world, world_path)
+    if poly:
+        mask = np.array(
+            [point_in_polygon(float(x), float(y), poly) for x, y in zip(graph.node_x_l, graph.node_y_l)],
+            dtype=bool,
+        )
+        return mask, "osm_way_789808035"
+    mask = np.array([str(z) in DISTRICT_FALLBACK_ZONES for z in graph.node_zone], dtype=bool)
+    return mask, "district_zones"
+
+
+# Moved to templates.build_campus_barrier_checker (shared with population.py break choice).
+_build_campus_barrier_checker = build_campus_barrier_checker
 
 
 class _DestCandidateCache:
@@ -229,6 +230,8 @@ class _DestCandidateCache:
         self.poi_campus = poi_campus
         self.is_gated = is_gated_fn
         self._cache: Dict[Tuple[int, str, int], Tuple[List[dict], List[dict], List[dict], List[dict], List[dict]]] = {}
+        # Kindergarten ids allowed as destinations (inside the district boundary); None = all.
+        self.kindergarten_ids: Optional[set] = None
 
     def select(
         self,
@@ -245,6 +248,10 @@ class _DestCandidateCache:
         buckets = self._cache.get(key)
         if buckets is None:
             open_pois = self.graph.open_pois_for_intent(intent, hr_i + 0.5)
+            if intent == "kindergarten" and self.kindergarten_ids is not None:
+                # Daycares outside the district boundary are out of model scope (Ariel Noyman,
+                # 2026-12-03: no simulation of activities near the boundary, e.g. school drop offs).
+                open_pois = [p for p in open_pois if str(p["id"]) in self.kindergarten_ids]
             if not open_pois and intent != "rest":
                 open_pois = self.graph.open_pois_for_intent("rest", hr_i + 0.5)
             ax = self.graph.node_x_l[curr_node]
@@ -624,6 +631,27 @@ def run_scenario(
 
     agent_rngs = [random.Random(seed * 1000003 + spec.pid * 97 + 13) for spec in agents]
 
+    # People-in-district occupancy (full population). An agent counts as in the district when
+    # the node it last reached lies inside the official district boundary, whatever its origin,
+    # except at its own home anchor: live-work homes are in the district by definition, while
+    # the home anchors of every other origin (rail/road portals, Neighborhood B homes) stand
+    # for homes outside the district.
+    node_in_district, in_district_method = _build_node_in_district_mask(graph, world, world_path)
+    home_node_arr = np.array([spec.home_node for spec in agents], dtype=np.int32)
+    is_live_work_arr = np.array([spec.is_live_work for spec in agents], dtype=bool)
+    in_district_sum_48 = np.zeros(48, dtype=np.int64)
+    in_district_out_sum_48 = np.zeros(48, dtype=np.int64)
+    in_district_frames_48 = np.zeros(48, dtype=np.int32)
+
+    # Portal x hour flows (aggregates only). Inbound = a trip that starts at an agent's own home
+    # anchor when that anchor is a portal node (entering the modeled area there); outbound = a trip
+    # that ends at that portal home anchor. Agents whose home is a modeled building (live-work,
+    # ~70 % of Neighborhood B) never use a portal and are not counted.
+    portal_ids = [str(p["id"]) for p in world.get("portals", ())]
+    portal_node_to_idx = {int(p["node_id"]): i for i, p in enumerate(world.get("portals", ()))}
+    portal_in = np.zeros((len(portal_ids), 24), dtype=np.int64)
+    portal_out = np.zeros((len(portal_ids), 24), dtype=np.int64)
+
     # Vectorized Tier-0 agent state arrays (ALL N_real agents!)
     state = np.array([spec.initial_state for spec in agents], dtype=np.int8)
     role_idx = np.array([spec.role_idx for spec in agents], dtype=np.int8)
@@ -677,6 +705,11 @@ def run_scenario(
     hourly_outdoor_max = np.zeros(24, dtype=np.int32)
     hourly_outdoor_frames = np.zeros(24, dtype=np.int32)
     hourly_bs_cross = np.zeros(24, dtype=np.int32)
+    # Rail-bridge crossings (any rail_crossing edge: Double Helix / Mexico bridge, plus the new S3
+    # crossings). Until v3 these were reported as "bgu_gavyam_crossings", which was mislabeled.
+    hourly_rail_cross = np.zeros(24, dtype=np.int32)
+    # True BGU <-> Gav-Yam flows: trips whose origin and destination macro zones are BGU and Gav-Yam
+    # (either direction), same zoning as summary["zone_flows"].
     hourly_bg_cross = np.zeros(24, dtype=np.int32)
     hourly_poi_visits = np.zeros(24, dtype=np.int32)
     hourly_encounters = np.zeros(24, dtype=np.int32)
@@ -695,10 +728,11 @@ def run_scenario(
     arch_poi_visits = np.zeros(6, dtype=np.int32)
     arch_bs_cross = np.zeros(6, dtype=np.int32)
     arch_bg_cross = np.zeros(6, dtype=np.int32)
+    arch_rail_cross = np.zeros(6, dtype=np.int32)
     arch_cc_enc = np.zeros(6, dtype=np.int32)
 
     enc_matrix = np.zeros((6, 6), dtype=np.int32)
-    zone_flow_matrix = np.zeros((6, 6), dtype=np.int32)
+    zone_flow_matrix = np.zeros((len(FLOW_ZONES), len(FLOW_ZONES)), dtype=np.int32)
     poi_visits_by_id: Counter[str] = Counter()
     poi_visits_by_kind: Counter[str] = Counter()
     infill_poi_visits = 0
@@ -799,6 +833,13 @@ def run_scenario(
         for p in pois_list
     }
     dest_cache = _DestCandidateCache(graph, node_campus, poi_campus, is_campus_gated)
+    _boundary = district_boundary_for_world(world, world_path)
+    if _boundary:
+        dest_cache.kindergarten_ids = {
+            str(p["id"])
+            for p in graph.pois_by_kind.get("kindergarten", ())
+            if point_in_polygon(float(p["x"]), float(p["y"]), _boundary)
+        }
     width_m = graph.width_m
     height_m = graph.height_m
     crowd_mod_d = graph.crowd_mod_density
@@ -939,8 +980,8 @@ def run_scenario(
             arch_bs_cross[role_idx_l[pid]] += 1
         if edge_is_rail_l[eid] and sim_t - int(last_rail_cross_t[pid]) >= 120:
             last_rail_cross_t[pid] = sim_t
-            hourly_bg_cross[hour_i] += 1
-            arch_bg_cross[role_idx_l[pid]] += 1
+            hourly_rail_cross[hour_i] += 1
+            arch_rail_cross[role_idx_l[pid]] += 1
 
     def _finish_trip_arrival(pid: int, hour_i: int) -> None:
         act = curr_act[pid]
@@ -951,6 +992,10 @@ def run_scenario(
         cn = int(curr_node[pid])
         pos_x[pid] = node_x_l[cn]
         pos_y[pid] = node_y_l[cn]
+        if cn == int(home_node_arr[pid]) and act is not None and act.target_node == cn:
+            pi = portal_node_to_idx.get(cn)
+            if pi is not None:
+                portal_out[pi, hour_i] += 1
 
         poi = poi_by_id.get(poi_id) if poi_id else None
         pkind = str(poi["kind"]) if poi else ""
@@ -1000,8 +1045,17 @@ def run_scenario(
 
         src_n = int(curr_node[pid])
         dst_n = curr_target_node[pid]
+        if src_n != dst_n and src_n == spec.home_node:
+            pi = portal_node_to_idx.get(src_n)
+            if pi is not None:
+                portal_in[pi, hour_i] += 1
         if src_n != dst_n:
-            zone_flow_matrix[node_macro_zone[src_n], node_macro_zone[dst_n]] += 1
+            mz_src = node_macro_zone[src_n]
+            mz_dst = node_macro_zone[dst_n]
+            zone_flow_matrix[mz_src, mz_dst] += 1
+            if (mz_src == 1 and mz_dst == 2) or (mz_src == 2 and mz_dst == 1):
+                hourly_bg_cross[hour_i] += 1
+                arch_bg_cross[r] += 1
             if ob == "center_israel_train" or ob == "greater_beersheba_commuter":
                 if src_n == spec.home_node:
                     hourly_ext_arr[hour_i] += 1
@@ -1865,6 +1919,13 @@ def run_scenario(
 
                 # Hourly outdoor count across 100% of ALL N_real simulated people!
                 n_out_all = int(np.count_nonzero(state < STATE_INDOOR))
+
+                at_home = curr_node == home_node_arr
+                in_dist = np.where(at_home, is_live_work_arr, node_in_district[curr_node])
+                b48 = min(47, sim_t // 1800)
+                in_district_sum_48[b48] += int(np.count_nonzero(in_dist))
+                in_district_out_sum_48[b48] += int(np.count_nonzero(in_dist & (state < STATE_INDOOR)))
+                in_district_frames_48[b48] += 1
                 hourly_outdoor_sum[hour_i] += n_out_all
                 hourly_outdoor_frames[hour_i] += 1
                 if n_out_all > int(hourly_outdoor_max[hour_i]):
@@ -1969,6 +2030,17 @@ def run_scenario(
         "post_work_stay_rate_live_work": round(post_work_lw_stay / max(1, post_work_lw_total), 4),
     }
 
+    in_district_48 = [
+        int(round(float(in_district_sum_48[b]) / max(1, int(in_district_frames_48[b])))) for b in range(48)
+    ]
+    in_district_outdoor_48 = [
+        int(round(float(in_district_out_sum_48[b]) / max(1, int(in_district_frames_48[b])))) for b in range(48)
+    ]
+
+    def _hour_mean(arr: np.ndarray, h: int) -> int:
+        fr = int(in_district_frames_48[2 * h]) + int(in_district_frames_48[2 * h + 1])
+        return int(round(float(arr[2 * h] + arr[2 * h + 1]) / max(1, fr)))
+
     hourly_series: List[dict] = []
     for h in range(24):
         n_fr = max(1, int(hourly_outdoor_frames[h]))
@@ -1985,6 +2057,7 @@ def run_scenario(
                 "active_outdoor": mean_out,
                 "bgu_soroka_crossings": int(hourly_bs_cross[h]),
                 "bgu_gavyam_crossings": int(hourly_bg_cross[h]),
+                "rail_bridge_crossings": int(hourly_rail_cross[h]),
                 "poi_visits": int(hourly_poi_visits[h]),
                 "encounters": int(hourly_encounters[h]),
                 "cross_community_encounters": int(hourly_cc_encounters[h]),
@@ -1992,6 +2065,8 @@ def run_scenario(
                 "mean_delay_s": m_delay,
                 "external_arrivals": int(hourly_ext_arr[h]),
                 "external_departures": int(hourly_ext_dep[h]),
+                "in_district": _hour_mean(in_district_sum_48, h),
+                "in_district_outdoor": _hour_mean(in_district_out_sum_48, h),
             }
         )
 
@@ -2001,6 +2076,7 @@ def run_scenario(
     total_poi_visits = int(np.sum(arch_poi_visits))
     total_bs_cross = int(np.sum(arch_bs_cross))
     total_bg_cross = int(np.sum(arch_bg_cross))
+    total_rail_cross = int(np.sum(arch_rail_cross))
     total_enc = int(np.sum(hourly_encounters))
     total_cc_enc = int(np.sum(hourly_cc_encounters))
 
@@ -2021,6 +2097,7 @@ def run_scenario(
             "poi_visits": int(arch_poi_visits[idx]),
             "bgu_soroka_crossings": int(arch_bs_cross[idx]),
             "bgu_gavyam_crossings": int(arch_bg_cross[idx]),
+            "rail_bridge_crossings": int(arch_rail_cross[idx]),
             "cross_community_encounters": int(arch_cc_enc[idx]),
         }
 
@@ -2087,6 +2164,8 @@ def run_scenario(
             "total_poi_visits": total_poi_visits,
             "total_bgu_soroka_crossings": total_bs_cross,
             "total_bgu_gavyam_crossings": total_bg_cross,
+            "total_rail_bridge_crossings": total_rail_cross,
+            "bgu_gavyam_definition": "zonal_trips_v3",
             "total_encounters": total_enc,
             "cross_community_encounters": total_cc_enc,
             "cross_community_share": round(total_cc_enc / max(1, total_enc), 4),
@@ -2099,6 +2178,21 @@ def run_scenario(
         "commute_analysis": commute_analysis,
         "featured_agents": featured_agents,
         "hourly": hourly_series,
+        "in_district_48": in_district_48,
+        "in_district_outdoor_48": in_district_outdoor_48,
+        "in_district_method": {
+            "boundary": in_district_method,
+            "rule": "frame-averaged count of agents whose last reached node is inside the district "
+                    "boundary; at their own home anchor only live-work agents count as in the district",
+        },
+        "portal_hourly": {
+            "portals": portal_ids,
+            "inbound": portal_in.tolist(),
+            "outbound": portal_out.tolist(),
+            "definition": "inbound = trips starting at a portal home anchor (hour of departure into "
+                          "the modeled area); outbound = trips ending at a portal home anchor (hour of "
+                          "arrival at the portal); full population",
+        },
         "encounter_matrix": {
             "archetypes": list(ARCHETYPES),
             "counts": enc_matrix.tolist(),
@@ -2227,7 +2321,7 @@ def run_scenario(
         print(
             f"[{scenario_id}] done in {wall_s:.1f}s | pop={N:,} (vis={n_vis:,}, 1:{visual_scale_factor}) "
             f"(train={rail_agents:,} gbs={gbs_agents:,} lw={lw_agents:,} self_cont={c['district_self_containment_share']:.2f}) | "
-            f"bgu<->soroka={k['total_bgu_soroka_crossings']:,} bgu<->gavyam={k['total_bgu_gavyam_crossings']:,} "
+            f"bgu<->soroka={k['total_bgu_soroka_crossings']:,} bgu<->gavyam={k['total_bgu_gavyam_crossings']:,} rail_bridge={k['total_rail_bridge_crossings']:,} "
             f"cc_enc={k['cross_community_encounters']:,} delay={k['mean_gate_delay_s']}s "
             f"shade={k['mean_trip_shade']:.3f} ev18_23={eve_out:,} infill_poi={k['infill_poi_visits']:,} | "
             f"dec={telemetry['total_decisions']:,} live={telemetry['live_calls']:,} cat={len(decision_catalog):,} "

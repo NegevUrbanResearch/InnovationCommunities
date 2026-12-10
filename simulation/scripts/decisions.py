@@ -332,6 +332,99 @@ def _softmax(scores: dict[str, float], temperature: float = 1.0) -> dict[str, fl
 # Fast behavioral heuristic fallback (ONLY used under --engine mock)
 # ---------------------------------------------------------------------------
 
+PICK_DESTINATION_TEMPERATURE = 0.90
+
+
+def destination_score(
+    *,
+    role: str,
+    origin_bucket: str,
+    intent: str,
+    orig_campus: str,
+    origin_gated: bool,
+    cand: dict,
+    urgency: str,
+    heat_sensitivity: float,
+    shade_val: float,
+) -> float:
+    """Behavioral utility of one pick_destination candidate (mock engine; softmax at
+    PICK_DESTINATION_TEMPERATURE). Shared with population.py, which uses it to choose
+    off-site break venues with the same destination-choice model."""
+    c = cand
+    hs = heat_sensitivity
+    urg_mult = {"low": 0.5, "med": 1.0, "high": 1.8}[urgency]
+    cclass = tpl.commuter_class(origin_bucket)
+    walk_min = float(c.get("walk_min", float(c.get("distance_m", 350.0)) / 75.0))
+    shade_pct = tpl._normalize_shade_pct(c) / 100.0
+    delay_min = float(c.get("crossing_delay_min", 0.0))
+    crowd = tpl._normalize_crowd(c.get("crowd_level", "med"))
+    price = tpl._price_bucket(c.get("price_tier", "mid"))
+    is_infill = bool(c.get("is_infill", False))
+    kind = str(c.get("kind", "cafe")).lower()
+    cand_campus = str(
+        c.get("campus") or tpl.resolve_campus_area(str(c.get("zone", "district_surround")), is_infill=is_infill)
+    )
+    loc_b = tpl.classify_dest_campus_relation(
+        orig_campus,
+        origin_gated,
+        cand_campus,
+        is_infill=is_infill,
+        crosses_rail=bool(c.get("crosses_rail", False)),
+        crosses_gate=bool(c.get("crosses_gate", False)),
+        target_gated=bool(c.get("target_gated", False)),
+        delay_min=delay_min,
+    )
+
+    price_pen = 0.0
+    if role == "bgu_student":
+        price_pen = {"low": -0.35, "mid": 0.05, "high": 0.85}[price]
+    elif role == "gavyam_worker":
+        price_pen = {"low": 0.15, "mid": -0.25, "high": -0.05}[price]
+    elif role == "soroka_visitor":
+        price_pen = {"low": -0.1, "mid": 0.0, "high": 0.45}[price]
+
+    campus_adj = {
+        "same": 0.85,
+        "prom": 0.55,
+        "hub": 0.45,
+        "str": 0.05,
+        "hub_r": -0.25,
+        "str_g": -0.75,
+        "x_camp": -0.65,
+        "x_bgn": -0.85 - 0.55 * shade_val,
+        "x_rail": -1.05 - 0.65 * shade_val,
+        "x_blvd": -1.35,
+        "x_hosp": -2.40,
+        "x_camp_g": -2.10,
+        "x_bgn_g": -2.20 - 0.55 * shade_val,
+        "x_rail_g": -2.45 - 0.65 * shade_val,
+        "x_hosp_g": -3.20,
+    }.get(loc_b, 0.0)
+
+    appeal = campus_adj
+    if is_infill:
+        appeal += 0.55 if cclass == "loc" else 0.35
+    if intent in ("evening_leisure", "dinner") and kind in ("restaurant", "cafe", "shaded_plaza"):
+        appeal += 0.40 if cclass == "loc" else 0.25
+    if intent == "coffee" and kind == "cafe":
+        appeal += 0.35
+    if intent == "rest" and kind == "shaded_plaza":
+        appeal += 0.55
+
+    crowd_pen = {"low": 0.0, "med": 0.15, "high": 0.65}[crowd]
+    time_w = 0.24 * urg_mult * (1.3 if role == "soroka_staff" else (1.15 if cclass == "ext" else 0.90))
+    delay_w = 0.95 * (1.4 if role in ("soroka_staff", "soroka_visitor") else 1.0)
+    shade_w = 1.9 * shade_val * hs
+    return (
+        appeal
+        - time_w * walk_min
+        - delay_w * delay_min
+        + shade_w * shade_pct
+        - crowd_pen
+        - price_pen
+    )
+
+
 def _mock_probabilities(req: DecisionRequest, prep: tpl.PreparedPrompt) -> dict[str, float]:
     """Compute realistic behavioral softmax probabilities over canonical keys."""
     weather = prep.weather
@@ -368,77 +461,18 @@ def _mock_probabilities(req: DecisionRequest, prep: tpl.PreparedPrompt) -> dict[
         origin_gated = bool(ctx.get("origin_gated", False))
         scores = {}
         for ckey, caller_id in prep.canonical_to_caller.items():
-            c = cands_by_id.get(caller_id, {})
-            walk_min = float(c.get("walk_min", float(c.get("distance_m", 350.0)) / 75.0))
-            shade_pct = tpl._normalize_shade_pct(c) / 100.0
-            delay_min = float(c.get("crossing_delay_min", 0.0))
-            crowd = tpl._normalize_crowd(c.get("crowd_level", "med"))
-            price = tpl._price_bucket(c.get("price_tier", "mid"))
-            is_infill = bool(c.get("is_infill", False))
-            kind = str(c.get("kind", "cafe")).lower()
-            cand_campus = str(
-                c.get("campus") or tpl.resolve_campus_area(str(c.get("zone", "district_surround")), is_infill=is_infill)
+            scores[ckey] = destination_score(
+                role=role,
+                origin_bucket=origin,
+                intent=intent,
+                orig_campus=orig_campus,
+                origin_gated=origin_gated,
+                cand=cands_by_id.get(caller_id, {}),
+                urgency=urg,
+                heat_sensitivity=hs,
+                shade_val=shade_val,
             )
-            loc_b = tpl.classify_dest_campus_relation(
-                orig_campus,
-                origin_gated,
-                cand_campus,
-                is_infill=is_infill,
-                crosses_rail=bool(c.get("crosses_rail", False)),
-                crosses_gate=bool(c.get("crosses_gate", False)),
-                target_gated=bool(c.get("target_gated", False)),
-                delay_min=delay_min,
-            )
-
-            price_pen = 0.0
-            if role == "bgu_student":
-                price_pen = {"low": -0.35, "mid": 0.05, "high": 0.85}[price]
-            elif role == "gavyam_worker":
-                price_pen = {"low": 0.15, "mid": -0.25, "high": -0.05}[price]
-            elif role == "soroka_visitor":
-                price_pen = {"low": -0.1, "mid": 0.0, "high": 0.45}[price]
-
-            campus_adj = {
-                "same": 0.85,
-                "prom": 0.55,
-                "hub": 0.45,
-                "str": 0.05,
-                "hub_r": -0.25,
-                "str_g": -0.75,
-                "x_camp": -0.65,
-                "x_bgn": -0.85 - 0.55 * shade_val,
-                "x_rail": -1.05 - 0.65 * shade_val,
-                "x_blvd": -1.35,
-                "x_hosp": -2.40,
-                "x_camp_g": -2.10,
-                "x_bgn_g": -2.20 - 0.55 * shade_val,
-                "x_rail_g": -2.45 - 0.65 * shade_val,
-                "x_hosp_g": -3.20,
-            }.get(loc_b, 0.0)
-
-            appeal = campus_adj
-            if is_infill:
-                appeal += 0.55 if cclass == "loc" else 0.35
-            if intent in ("evening_leisure", "dinner") and kind in ("restaurant", "cafe", "shaded_plaza"):
-                appeal += 0.40 if cclass == "loc" else 0.25
-            if intent == "coffee" and kind == "cafe":
-                appeal += 0.35
-            if intent == "rest" and kind == "shaded_plaza":
-                appeal += 0.55
-
-            crowd_pen = {"low": 0.0, "med": 0.15, "high": 0.65}[crowd]
-            time_w = 0.24 * urg_mult * (1.3 if role == "soroka_staff" else (1.15 if cclass == "ext" else 0.90))
-            delay_w = 0.95 * (1.4 if role in ("soroka_staff", "soroka_visitor") else 1.0)
-            shade_w = 1.9 * shade_val * hs
-            scores[ckey] = (
-                appeal
-                - time_w * walk_min
-                - delay_w * delay_min
-                + shade_w * shade_pct
-                - crowd_pen
-                - price_pen
-            )
-        return _softmax(scores, temperature=0.90)
+        return _softmax(scores, temperature=PICK_DESTINATION_TEMPERATURE)
 
     if req.template == "stop_or_continue":
         need = str(ctx.get("need", "free_time")).lower()

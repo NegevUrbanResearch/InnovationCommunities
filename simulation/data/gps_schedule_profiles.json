@@ -1,0 +1,232 @@
+{
+  "schema_version": "1.0",
+  "description": "Empirical weekday arrival-hour and stay-per-visit profiles used to draw campus/hospital/tech-park visit windows in population.py. Aggregates only (percent shares); no raw data.",
+  "source": {
+    "source_id": "decell_pgl_gps",
+    "citation": "Decell/PGL StageB1 smartphone GPS origin-destination study (Noam, parametrization-datasets), average weekday Nov 2019 - Feb 2020 excluding Sundays and Thursdays, adults 18+",
+    "measure": "arrivals into each POI polygon (every entry, including returns) by hour of arrival, and stay per visit; a stop is >= 15 min in place",
+    "purpose_definition": "Work = device spends >= 60% of 09:00-15:00 at the POI on weekdays; Other = any other stop. Evening/night shift workers are therefore not classified as Work.",
+    "provided_by": "Noam (BGU), 2026-12-03"
+  },
+  "stay_bins": {
+    "00:00-03:00": {
+      "label": "<= 30 min",
+      "sample_min": 15,
+      "sample_max": 30,
+      "note": "Decell stops are >= 15 min"
+    },
+    "00:31-04:00": {
+      "label": "30 min - 4 h",
+      "sample_min": 30,
+      "sample_max": 240
+    },
+    "04:01-10:00": {
+      "label": "4 - 10 h",
+      "sample_min": 240,
+      "sample_max": 600
+    },
+    "10:00+": {
+      "label": "> 10 h",
+      "sample_min": 600,
+      "sample_max": 720,
+      "note": "upper bound 12 h assumed"
+    }
+  },
+  "profiles": {
+    "BGU|Work": {
+      "n_daily_arrivals": 7477,
+      "arrival_hour_pct": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.6,
+        0.8,
+        5.3,
+        19.4,
+        18.6,
+        13.1,
+        9.1,
+        8.8,
+        7.0,
+        5.4,
+        2.8,
+        2.6,
+        2.3,
+        2.1,
+        1.2,
+        0.5,
+        0.2,
+        0.1,
+        0.1
+      ],
+      "stay_pct": {
+        "00:00-03:00": 4.3,
+        "00:31-04:00": 60.7,
+        "04:01-10:00": 32.8,
+        "10:00+": 2.2
+      },
+      "visit_model": {
+        "visits_pmf": [
+          0.0,
+          0.612,
+          0.388
+        ],
+        "part_time_share": 0.008,
+        "first_arrival_hours": [
+          5,
+          9
+        ],
+        "span_mean_h": 9.35,
+        "span_sd_h": 2.51,
+        "span_min_h": 1.0,
+        "span_max_h": 12.0,
+        "derived": {
+          "method": "fit_visit_model.py: random search + local refinement minimizing D_hour + D_stay (dissimilarity index of hourly entries and per-visit stay bins vs the GPS profile) subject to <= 10 % of agents below 3.6 h presence within 09:00-15:00 (Decell Work definition); common random numbers, 30,000-agent final evaluation",
+          "fit_d_hour": 0.0708,
+          "fit_d_stay": 0.0198,
+          "fit_below_3_6h_share": 0.0988,
+          "fit_entries_per_agent": 2.373,
+          "note": "BGU|Work covers students and faculty together; the GPS data cannot separate them"
+        }
+      }
+    },
+    "Gev Yam|Work": {
+      "n_daily_arrivals": 887,
+      "arrival_hour_pct": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.1,
+        2.2,
+        18.6,
+        27.1,
+        18.8,
+        7.8,
+        1.9,
+        3.8,
+        5.0,
+        2.0,
+        1.3,
+        1.7,
+        4.5,
+        2.0,
+        0.6,
+        0.6,
+        0.8,
+        0.6,
+        0.7
+      ],
+      "stay_pct": {
+        "00:00-03:00": 2.3,
+        "00:31-04:00": 37.1,
+        "04:01-10:00": 53.2,
+        "10:00+": 7.5
+      },
+      "visit_model": {
+        "visits_pmf": [
+          0.399,
+          0.594,
+          0.007
+        ],
+        "part_time_share": 0.063,
+        "first_arrival_hours": [
+          5,
+          9
+        ],
+        "span_mean_h": 9.04,
+        "span_sd_h": 1.81,
+        "span_min_h": 1.0,
+        "span_max_h": 12.0,
+        "derived": {
+          "method": "fit_visit_model.py: random search + local refinement minimizing D_hour + D_stay (dissimilarity index of hourly entries and per-visit stay bins vs the GPS profile) subject to <= 10 % of agents below 3.6 h presence within 09:00-15:00 (Decell Work definition); common random numbers, 30,000-agent final evaluation",
+          "fit_d_hour": 0.1203,
+          "fit_d_stay": 0.0098,
+          "fit_below_3_6h_share": 0.0523,
+          "fit_entries_per_agent": 1.569,
+          "note": "BGU|Work covers students and faculty together; the GPS data cannot separate them"
+        }
+      }
+    },
+    "Soroka Hospital|Work": {
+      "n_daily_arrivals": 4112,
+      "arrival_hour_pct": [
+        0.0,
+        0.0,
+        0.1,
+        0.0,
+        0.1,
+        0.9,
+        6.8,
+        30.5,
+        22.5,
+        9.4,
+        5.3,
+        4.2,
+        2.7,
+        3.2,
+        5.9,
+        1.1,
+        1.0,
+        0.6,
+        1.5,
+        1.2,
+        0.5,
+        0.3,
+        1.9,
+        0.1
+      ],
+      "stay_pct": {
+        "00:00-03:00": 6.8,
+        "00:31-04:00": 34.9,
+        "04:01-10:00": 55.6,
+        "10:00+": 2.7
+      }
+    },
+    "Soroka Hospital|Other": {
+      "n_daily_arrivals": 6302,
+      "arrival_hour_pct": [
+        0.0,
+        0.2,
+        0.1,
+        0.2,
+        0.2,
+        0.1,
+        1.6,
+        5.6,
+        9.8,
+        9.9,
+        8.8,
+        8.8,
+        6.8,
+        6.9,
+        6.2,
+        5.8,
+        6.3,
+        5.6,
+        4.5,
+        5.5,
+        3.4,
+        1.4,
+        2.0,
+        0.6
+      ],
+      "stay_pct": {
+        "00:00-03:00": 13.5,
+        "00:31-04:00": 67.9,
+        "04:01-10:00": 16.8,
+        "10:00+": 1.9
+      }
+    }
+  },
+  "archetype_use": {
+    "bgu_student": "BGU|Work (arrival hour and visit duration)",
+    "bgu_faculty": "BGU|Work (arrival hour and visit duration)",
+    "gavyam_worker": "Gev Yam|Work (arrival hour and visit duration)",
+    "soroka_visitor": "Soroka Hospital|Other (arrival hour and visit duration)",
+    "soroka_staff": "Soroka Hospital|Work arrival hours 05-11 renormalized, morning shift only; stays not used (8-h institutional shifts)"
+  }
+}
