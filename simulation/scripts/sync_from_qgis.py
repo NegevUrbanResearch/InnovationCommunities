@@ -2666,7 +2666,7 @@ def synthesize_population_spec(
         "modeled_infill_est_jobs_visitors": int(s3_pop.get("infill_est_jobs_visitors", 0)),
     }
 
-    return {
+    spec: dict[str, Any] = {
         "schema_version": "4.0",
         "source": "qgis_geopackage",
         "district_name": "Beer Sheva Innovation District (BGU / Soroka / Gav-Yam / Shchuna B-D)",
@@ -2692,6 +2692,42 @@ def synthesize_population_spec(
         "s3_infill_capacity": s3_infill_capacity,
         "sources": sim_cit,
     }
+    return merge_population_provenance(spec)
+
+
+def merge_population_provenance(spec: dict[str, Any], path: Path | None = None) -> dict[str, Any]:
+    """Merge data/population_provenance.json (written by write_spec_to_gpkg.py) into a synthesized spec.
+
+    The GeoPackage stays the source of every number the generator uses; the provenance file only adds
+    narrative fields with no table column (archetype_derivation, origin_derivation,
+    resident_census_profile, per-source `also_used_for`) and rail-calibration figures that are not
+    computed from the tables. Values computed from the GeoPackage are never overwritten, except the
+    two rail station totals, which the provenance derives from the GPS study instead of 2019 ridership.
+    """
+    p = Path(path) if path is not None else DATA_DIR / "population_provenance.json"
+    if not p.exists():
+        return spec
+    prov = json.loads(p.read_text(encoding="utf-8"))
+    spec["provenance_file"] = p.name
+    for key in ("archetype_derivation", "origin_derivation", "resident_census_profile"):
+        if key in prov:
+            spec[key] = prov[key]
+    rc = spec.setdefault("rail_calibration", {})
+    rc_prov = prov.get("rail_calibration") or {}
+    if "estimated_outbound_resident_trips" in rc_prov:
+        outbound = int(rc_prov["estimated_outbound_resident_trips"])
+        rc["estimated_outbound_resident_trips"] = outbound
+        rc["modeled_total_station_weekday_trips"] = int(rc.get("modeled_s1_inbound_trips", 0)) + outbound
+    for k, v in rc_prov.items():
+        rc.setdefault(k, v)
+    for section in ("s3_commute_deltas", "s3_infill_capacity"):
+        for k, v in (prov.get(section) or {}).items():
+            spec.setdefault(section, {}).setdefault(k, v)
+    extras = prov.get("source_extras") or {}
+    for src in spec.get("sources") or []:
+        for k, v in (extras.get(src.get("id")) or {}).items():
+            src.setdefault(k, v)
+    return spec
 
 
 # ---------------------------------------------------------------------------
@@ -3054,6 +3090,9 @@ def sync_from_qgis(
                     "infill_buildings": len(infill_buildings),
                     "infill_pois": infill_poi_count,
                 },
+                # Official district boundary (district_zones.innovation_district_boundary), used by
+                # population.py / simulate.py for in-district metrics and daycare scope.
+                **({"innovation_district_boundary": district_boundary} if district_boundary else {}),
                 "qgis_population_summary": pop_sum,
                 "qgis_portal_summary": portal_summary,
                 **({"qgis_sim_params": sim_params} if sim_params is not None else {}),

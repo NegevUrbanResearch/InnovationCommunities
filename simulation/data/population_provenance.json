@@ -1,0 +1,200 @@
+{
+  "schema_version": "4.0",
+  "about": "Narrative provenance merged into population_spec.json by sync_from_qgis.synthesize_population_spec(). Numbers live in data/qgis/street_networks.gpkg (sim_archetypes, sim_origin_matrix, sim_citations); regenerate this file with scripts/write_spec_to_gpkg.py.",
+  "archetype_derivation": {
+    "bgu_student": {
+      "label": "BGU Student",
+      "total_base_population": 18950,
+      "weekday_presence_factor": 0.6966,
+      "daily_active_count": 13200,
+      "methodology": "~20,000 enrolled across BGU minus ~800 Eilat Campus and ~250 Sde Boker (Blaustein) graduate students = ~18,950 Beer Sheva Marcus Campus students; ~70% peak academic-semester weekday on-campus attendance.",
+      "source_ids": [
+        "bgu_facts",
+        "bgu_wiki",
+        "bgu_dorms_minrav"
+      ]
+    },
+    "bgu_faculty": {
+      "label": "BGU Faculty & Staff",
+      "total_base_population": 3850,
+      "weekday_presence_factor": 0.8052,
+      "daily_active_count": 3100,
+      "methodology": "~820 Beer Sheva senior academic faculty (~75% weekday), ~1,400 non-student/non-Soroka research fellows & junior faculty (~65% weekday), ~1,420 Beer Sheva administrative & technical staff (~88% weekday), plus ~325 daily campus operations/vendor staff; explicitly excludes Soroka clinical MDs and BGU graduate TAs to avoid double-counting.",
+      "source_ids": [
+        "bgu_facts",
+        "bgu_a4bgu",
+        "bgu_wiki"
+      ]
+    },
+    "gavyam_worker": {
+      "label": "Gav-Yam Tech & ICT Worker",
+      "total_base_population": 5200,
+      "weekday_presence_factor": 0.7692,
+      "daily_active_count": 4000,
+      "methodology": "~3,500 civilian tech employees across Gav-Yam Negev ATP Buildings 1-5 (72,172 m2 OSM GFA; 70+ companies) at ~78% hybrid weekday office attendance (~2,730) plus ~1,700 currently active Phase-1 personnel at Basmach Cyber School (13,574 m2 inside Gav-Yam) and adjacent IDF ICT Tech Campus (IDF_1..7, 39,567 m2 inside bbox; phasing toward 6,300-8,000 multi-year) at ~75% district-active weekday presence (~1,270).",
+      "source_ids": [
+        "gavyam_official",
+        "gavyam_toi",
+        "idf_ict_campus"
+      ]
+    },
+    "soroka_staff": {
+      "label": "Soroka Medical Staff",
+      "total_base_population": 5500,
+      "weekday_presence_factor": 0.7455,
+      "daily_active_count": 4100,
+      "methodology": "~5,500 total Clalit employees at Soroka (midpoint of official 5,000+ Clalit and 5,700 Wikipedia/Soroka figures: ~900+ physicians, ~2,000 nurses, ~800 allied health, ~1,800 admin/lab/support/residents) active across all 3 daily 24h shifts (morning ~46%, afternoon ~34%, night ~20% of shift-rostered staff; ~74.5% active over a 24h weekday).",
+      "source_ids": [
+        "soroka_clalit",
+        "soroka_wiki",
+        "soroka_afs"
+      ]
+    },
+    "soroka_visitor": {
+      "label": "Soroka Patient / Visitor",
+      "total_base_population": 6100,
+      "weekday_presence_factor": 1.0,
+      "daily_active_count": 6100,
+      "methodology": "~580,000 annual outpatient visits / 250 weekdays = 2,320 outpatients + 1,044 companions (0.45x); ~260,000 annual ER visits / 365 * 1.05 = 748 ER patients + 636 companions (less ~25% non-ambulatory ambulance-only arrivals = ~1,031 ambulatory/companions); ~1,191 beds at 92% occupancy (~1,100 inpatients, excluded as indoor/bedridden) * 1.55 daily family visitors = 1,705 inpatient visitors.",
+      "source_ids": [
+        "soroka_clalit",
+        "soroka_afs",
+        "soroka_esmo"
+      ]
+    },
+    "district_resident": {
+      "label": "District Resident",
+      "total_base_population": 52930,
+      "weekday_presence_factor": 0.1348,
+      "daily_active_count": 7133,
+      "methodology": "CBS 2022 Census: 9,300 residents in the CBS areas inside district_bbox (122, 123, 131, 633+634) and 43,630 in the 1 km ring. In-district: (9,300 - 5,995 residents already counted as live-work BGU/Soroka/Gav-Yam people in the GPS baseline) x 0.7049 presence = 2,330. Ring: 2,403 weekday trips from ring areas into the district's residential areas (Decell/PGL Stage-A, adults, upper bound). Greater Beer-Sheva errand visitors: 2,400, kept from schema 4.0 (not separable in Stage-A; no top-up, so the total is the data-derived sum).",
+      "source_ids": [
+        "cbs_census_2022",
+        "decell_pgl_gps",
+        "cbs_neighborhoods"
+      ]
+    }
+  },
+  "origin_derivation": {
+    "method": "Baseline origin shares per archetype from Decell/PGL StageB1 inbound arrivals (see apply_gps_origins.py); buckets defined by CBS statistical area in origin_buckets_cbs.csv (build_origin_buckets.py).",
+    "gps_groups": {
+      "bgu_student": "bgu:Work",
+      "bgu_faculty": "bgu:Work",
+      "gavyam_worker": "gavyam:Work",
+      "soroka_staff": "soroka:Work",
+      "soroka_visitor": "soroka:Other"
+    },
+    "district_resident": "unchanged from schema 4.0 (not observed by the GPS study)",
+    "rail_target": 1000,
+    "s3_conversion": "schema-4.0 rates scaled by one factor k to reach new_live_work_residents from infill capacity. Only job-affiliated archetypes are scaled by k; district_resident keeps the schema-4.0 rates (no job tie to justify a larger relocation rate).",
+    "source_ids": [
+      "decell_pgl_gps",
+      "noam_rail_estimate"
+    ]
+  },
+  "resident_census_profile": {
+    "source_id": "cbs_census_2022",
+    "district_areas": {
+      "122": {
+        "pop_approx": 1500,
+        "sexRatio": 107.5,
+        "age0_19_pcnt": 10.6,
+        "age20_64_pcnt": 80.7,
+        "age65_pcnt": 8.8,
+        "age_median": 26,
+        "hh_total_approx": 780,
+        "size_avg": 1.9,
+        "hh18_24_pcnt": 36.6,
+        "Vehicle0_pcnt": 49.6,
+        "Vehicle2up_pcnt": 7.4,
+        "rent_pcnt": 80.6
+      },
+      "123": {
+        "pop_approx": 1300,
+        "sexRatio": 110,
+        "age0_19_pcnt": 10.6,
+        "age20_64_pcnt": 77.1,
+        "age65_pcnt": 12.3,
+        "age_median": 26,
+        "hh_total_approx": 680,
+        "size_avg": 1.9,
+        "hh18_24_pcnt": 30,
+        "Vehicle0_pcnt": 46.1,
+        "Vehicle2up_pcnt": 8.7,
+        "rent_pcnt": 72.5
+      },
+      "131": {
+        "pop_approx": 2800,
+        "sexRatio": 109.5,
+        "age0_19_pcnt": 8.5,
+        "age20_64_pcnt": 75.6,
+        "age65_pcnt": 15.9,
+        "age_median": 27,
+        "hh_total_approx": 1560,
+        "size_avg": 1.7,
+        "hh18_24_pcnt": 29.3,
+        "Vehicle0_pcnt": 48.8,
+        "Vehicle2up_pcnt": 7.4,
+        "rent_pcnt": 79
+      },
+      "633+634": {
+        "pop_approx": 3700,
+        "sexRatio": 111.2,
+        "age0_19_pcnt": 21.2,
+        "age20_64_pcnt": 70.8,
+        "age65_pcnt": 8,
+        "age_median": 26,
+        "hh_total_approx": 1500,
+        "size_avg": 2,
+        "hh18_24_pcnt": 23.2,
+        "Vehicle0_pcnt": 49,
+        "Vehicle2up_pcnt": 7.6,
+        "rent_pcnt": 65.9
+      }
+    },
+    "district_population": 9300,
+    "ring_population": 43630,
+    "ring_trips_into_district_by_mode": {
+      "car": 1133,
+      "ped": 1065,
+      "bus": 138,
+      "bike": 30,
+      "link": 30,
+      "train": 7
+    },
+    "note": "Areas 90000634 (combined with 633) and 90000642 are institutional; 642 has no census population."
+  },
+  "rail_calibration": {
+    "estimated_outbound_resident_trips": 1140,
+    "modeled_total_station_weekday_trips": 3140,
+    "gps_observed_rail_arrivals_2019_2020": 660,
+    "gps_center_of_israel_arrivals_any_mode_2019_2020": 1829,
+    "notes": "Inbound rail commuters set to a 1,000/day working target (expert estimate by Noam, 2026-12-03), above the 660 rail arrivals/day observed at BGU, Soroka and Gav-Yam in Decell/PGL GPS data (Nov 2019 - Feb 2020), to reflect district growth since. The station's 2019 ridership (implied_semester_weekday_trips) also serves non-district trips and is kept for reference only."
+  },
+  "s3_commute_deltas": {
+    "conversion_scale_factor_vs_schema_4_0": 1.3646
+  },
+  "s3_infill_capacity": {
+    "modeled_infill_parcels_ha": 19.35,
+    "modeled_infill_buildings": 41,
+    "modeled_mixed_use_buildings": 22,
+    "modeled_residential_buildings": 5,
+    "modeled_dormitory_buildings": 8,
+    "modeled_kindergarten_buildings": 6,
+    "modeled_apartment_gfa_m2": 89854,
+    "modeled_dormitory_gfa_m2": 23484,
+    "modeled_ground_retail_gfa_m2": 11372,
+    "modeled_kindergarten_gfa_m2": 4354,
+    "modeled_schematic_apartments_at_85m2": 1057,
+    "modeled_schematic_dorm_beds_at_26_5m2": 886,
+    "modeled_kindergarten_seats": 700,
+    "approved_district_pipeline_net_new_apartments": 3300,
+    "approved_district_pipeline_new_dorm_beds": 1850,
+    "notes": "41 modeled 6-9F schematic perimeter blocks across 19.35 ha (0.67 FAR) directly yield ~1,057 apartments + ~886 dorm beds + ~700 preschool seats; combined with full TOD FAR on P1-P5 and approved Beer Sheva Innovation District projects inside our bbox (Shchuna G Orot +625 net units, Wingate +942 net units + 185 micro-units, BGU North Campus +1,000 dorm beds), total district capacity reaches ~3,300 net new apartments + ~1,850 dorm beds, supporting +7,265 daily active live-work people."
+  },
+  "source_extras": {
+    "decell_pgl_gps": {
+      "also_used_for": "Arrival-hour and stay-per-visit profiles (BGU Work, Gav-Yam Work, Soroka Work/Other), avg weekday Nov 2019 - Feb 2020 excl. Sun/Thu, adults 18+, arrivals into POI polygon and stay per visit; stored as aggregates in data/gps_schedule_profiles.json and used by population.py for visit windows"
+    }
+  }
+}

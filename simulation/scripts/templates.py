@@ -1761,3 +1761,37 @@ def _build_evening_stay_or_commute(
         weather=weather,
         origin_bucket=origin_id,
     )
+
+
+def build_campus_barrier_checker(world: dict):
+    """Build a fast predicate(src_campus, dst_campus) -> bool from active world barriers."""
+    active_ids = {str(b.get("id", "")) for b in world.get("barriers", ()) if b.get("active")}
+    bgu_south_g = "bar_bgu_south_fence" in active_ids
+    bgu_other_g = "bar_bgu_perimeter_other" in active_ids
+    sor_north_g = "bar_soroka_north_fence" in active_ids
+    sor_other_g = "bar_soroka_perimeter_other" in active_ids
+    gav_g = "bar_gavyam_fence" in active_ids
+
+    def is_gated(src_c: str, dst_c: str) -> bool:
+        if src_c == dst_c:
+            return False
+        pair = (src_c, dst_c)
+        if pair == ("bgu_main", "promenade") or pair == ("promenade", "bgu_main"):
+            return bgu_south_g
+        if pair == ("soroka", "promenade") or pair == ("promenade", "soroka"):
+            return sor_north_g
+        if pair == ("bgu_main", "soroka") or pair == ("soroka", "bgu_main"):
+            return bgu_south_g or sor_north_g
+        src_g = (
+            (src_c == "bgu_main" and bgu_other_g)
+            or (src_c == "soroka" and sor_other_g)
+            or (src_c == "gavyam" and gav_g)
+        )
+        dst_g = (
+            (dst_c == "bgu_main" and bgu_other_g)
+            or (dst_c == "soroka" and sor_other_g)
+            or (dst_c == "gavyam" and gav_g)
+        )
+        return src_g or dst_g
+
+    return is_gated

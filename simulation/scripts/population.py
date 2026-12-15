@@ -20,11 +20,15 @@ from __future__ import annotations
 import bisect
 import json
 import math
+import os
 import random
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import templates as tpl
+from decisions import PICK_DESTINATION_TEMPERATURE, destination_score
 
 try:
     from .routing import RoadGraph
@@ -907,6 +911,49 @@ def build_paired_assignments(
     return all_paired, actual_n_vis
 
 
+DISTRICT_BOUNDARY_PATH = Path(__file__).resolve().parent.parent / "data" / "context_surroundings.json"
+_BOUNDARY_CACHE: Dict[str, Optional[List[List[float]]]] = {}
+
+
+def point_in_polygon(x: float, y: float, poly: Sequence[Sequence[float]]) -> bool:
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def district_boundary_for_world(world: dict, world_path: Optional[Path] = None) -> Optional[List[List[float]]]:
+    """District boundary for a world: QGIS-synced `meta.innovation_district_boundary` first, then
+    `context_surroundings.json` next to the world file (legacy layout); None when unavailable."""
+    poly = (world.get("meta") or {}).get("innovation_district_boundary")
+    if poly and len(poly) >= 3:
+        return [list(map(float, pt[:2])) for pt in poly]
+    if world_path is not None:
+        return load_district_boundary(Path(world_path).parent / "context_surroundings.json")
+    return load_district_boundary()
+
+
+def load_district_boundary(path: Optional[Path] = None) -> Optional[List[List[float]]]:
+    """Official Innovation District boundary (OSM way 789808035) in local metres, as stored by
+    build_world.py in data/context_surroundings.json; None when unavailable."""
+    p = Path(path) if path is not None else DISTRICT_BOUNDARY_PATH
+    key = str(p)
+    if key not in _BOUNDARY_CACHE:
+        poly = None
+        if p.exists():
+            try:
+                with p.open("r", encoding="utf-8") as fh:
+                    poly = json.load(fh).get("innovation_district_boundary")
+            except (OSError, ValueError):
+                poly = None
+        _BOUNDARY_CACHE[key] = poly if poly and len(poly) >= 3 else None
+    return _BOUNDARY_CACHE[key]
+
+
 class _AnchorPool:
     """Deterministic lookup of portals, zone buildings, and POIs across scenarios."""
 
@@ -920,6 +967,16 @@ class _AnchorPool:
         self.portals_by_origin: Dict[str, List[dict]] = defaultdict(list)
         for p in sorted(self.portals, key=lambda x: str(x["id"])):
             self.portals_by_origin[str(p.get("origin_bucket", ""))].append(p)
+
+        # Railway mainline polyline (barrier "bar_rail_corridor", from OSM via build_world.py), used
+        # to put road-commuter portals on the same side of the railway as the destination.
+        self.rail_line: List[Tuple[float, float]] = []
+        for b in world.get("barriers", ()):
+            if str(b.get("id")) == "bar_rail_corridor":
+                self.rail_line = [(float(x), float(y)) for x, y in (b.get("points") or ())]
+        self._rail_side_cache: Dict[int, int] = {}
+        # Set per agent by generate_population: True when the agent is already live-work in the baseline.
+        self.keep_baseline_home: bool = False
 
         self.nodes_by_zone: Dict[str, List[int]] = defaultdict(list)
         for nd in self.nodes:
@@ -978,6 +1035,25 @@ class _AnchorPool:
             or any(b.get("is_infill") and b.get("land_use") == "academic" for b in self.buildings)
         )
         self.has_kindergarten: bool = bool(self.pois_by_kind.get("kindergarten"))
+
+        # Official district boundary (OSM way 789808035) and zone polygons, used to keep
+        # daycare trips and off-site breaks inside the modeled area.
+        self.district_boundary: Optional[List[List[float]]] = district_boundary_for_world(world)
+        self.zone_polygons: Dict[str, List[List[float]]] = {
+            str(z): list(v.get("polygon") or []) for z, v in (world.get("zones") or {}).items()
+        }
+        # Scope (Ariel Noyman, 2026-12-03): "we do not simulate activities near the district
+        # boundary (i.e. school drop offs)". Only kindergartens inside the boundary are modeled.
+        self.kindergarten_ids_in_district: set[str] = {
+            str(p["id"])
+            for p in self.pois_by_kind.get("kindergarten", ())
+            if self.in_district(float(p["x"]), float(p["y"]))
+        }
+        self._offsite_cache: Dict[Tuple[int, str], List[dict]] = {}
+        # Break destination choice (pick_break_venue): campus gating of this world, as in simulate.py.
+        self.is_campus_gated = tpl.build_campus_barrier_checker(world)
+        self._break_cand_cache: Dict[Tuple[int, str, str, int], Tuple[str, bool, List[tuple]]] = {}
+        self._onsite_cache: Dict[str, List[dict]] = {}
 
         # Capacity-weighted anchor pools: prefer QGIS building occupancy (`est_residents`,
         # `est_jobs_visitors`, `est_daily_pop`) when present, with graceful fallback to `levels`!
@@ -1145,6 +1221,158 @@ class _AnchorPool:
             idx = len(anchors) - 1
         return anchors[idx]
 
+    def in_district(self, x: float, y: float) -> bool:
+        if not self.district_boundary:
+            return True
+        return point_in_polygon(x, y, self.district_boundary)
+
+    def in_zone(self, zone: str, x: float, y: float) -> bool:
+        poly = self.zone_polygons.get(zone)
+        return bool(poly) and point_in_polygon(x, y, poly)
+
+    def pick_kindergarten_in_district(self, rng: random.Random) -> Optional[dict]:
+        """Draw a kindergarten as before, then keep it only if it lies inside the district.
+
+        Parents whose daycare falls outside simply skip the detour (out of model scope, see
+        kindergarten_ids_in_district). The draw itself is unchanged, so pairing is kept."""
+        # Drawn from the base (non-infill) kindergartens, identical in every world, so whether a
+        # parent's daycare trip is in scope never depends on the scenario (paired identity).
+        kg = self.pick_poi(rng, ("kindergarten",), prefer_base=True)
+        if kg is None or str(kg["id"]) not in self.kindergarten_ids_in_district:
+            return None
+        return kg
+
+    _BREAK_KINDS: Tuple[str, ...] = ("cafe", "restaurant", "cafeteria", "shop", "supermarket", "shaded_plaza")
+
+    def pick_offsite_venue(self, rng: random.Random, work_node: int, zone: str) -> Optional[dict]:
+        """Break venue outside the work zone polygon but inside the district: one of the 8
+        nearest food/retail/plaza POIs to the work node."""
+        key = (work_node, zone)
+        pool = self._offsite_cache.get(key)
+        if pool is None:
+            wx, wy = self.graph.node_x_l[work_node], self.graph.node_y_l[work_node]
+            cands = []
+            for k in self._BREAK_KINDS:
+                for p in self.pois_by_kind.get(k, ()):
+                    x, y = float(p["x"]), float(p["y"])
+                    if self.in_zone(zone, x, y) or not self.in_district(x, y):
+                        continue
+                    cands.append((math.hypot(x - wx, y - wy), str(p["id"]), p))
+            cands.sort(key=lambda c: (c[0], c[1]))
+            pool = [p for _, _, p in cands[:8]]
+            self._offsite_cache[key] = pool
+        if not pool:
+            return None
+        return pool[rng.randrange(len(pool))]
+
+    # Upper bound on a one-way break walk (m); a 90-min break at 1.5 m/s allows ~3.6 km, so this
+    # only trims the route search, never the reachability test below.
+    _BREAK_MAX_RADIUS_M = 3000.0
+    _BREAK_MIN_STAY_S = 600.0
+
+    def pick_break_venue(
+        self,
+        u: float,
+        *,
+        origin_node: int,
+        zone: str,
+        intent: str,
+        t_start: int,
+        dur_s: float,
+        role: str,
+        origin_bucket: str,
+        walk_speed: float,
+        heat_sens: float,
+    ) -> Optional[dict]:
+        """Off-site break venue chosen with the model's destination-choice utility.
+
+        Candidates: POIs open at the break hour for the break intent (RoadGraph.open_pois_for_intent,
+        the same categories and opening hours as discretionary trips), outside the work-zone polygon
+        and inside the district boundary, and reachable within the break: round-trip walk at the
+        agent's speed (fastest route, static, no congestion) plus a stay of at least 10 min must fit
+        in `dur_s`. Choice: softmax over decisions.destination_score (the pick_destination utility of
+        the decision engine: campus relation incl. gates and rail crossings, walk time, delay, shade,
+        price, kind), temperature PICK_DESTINATION_TEMPERATURE, sampled by inverse CDF with the single
+        uniform `u` (one draw per break, so the per-PID stream advances identically in every world).
+        Returns None when no candidate is reachable."""
+        hr = int(t_start // 3600) % 24
+        ox, oy = self.graph.node_x_l[origin_node], self.graph.node_y_l[origin_node]
+        key = (origin_node, zone, intent, hr)
+        cached = self._break_cand_cache.get(key)
+        if cached is None:
+            orig_c = tpl.resolve_campus_area(str(self.graph.node_zone[origin_node]), ox, oy)
+            orig_g = self.is_campus_gated(orig_c, "surround")
+            base: List[tuple] = []
+            for p in sorted(self.graph.open_pois_for_intent(intent, hr + 0.5), key=lambda q: str(q["id"])):
+                x, y = float(p["x"]), float(p["y"])
+                if self.in_zone(zone, x, y) or not self.in_district(x, y):
+                    continue
+                if math.hypot(x - ox, y - oy) > self._BREAK_MAX_RADIUS_M:
+                    continue
+                rt = self.graph.get_fastest_route(origin_node, int(p["node_id"]))
+                if rt is None:
+                    continue
+                pc = tpl.resolve_campus_area(str(p.get("zone", "district_surround")), x, y,
+                                             is_infill=bool(p.get("is_infill", False)))
+                base.append((p, rt, pc))
+            cached = (orig_c, orig_g, base)
+            self._break_cand_cache[key] = cached
+        orig_c, orig_g, base = cached
+        shade_val = float(tpl.weather_for_sim_t(t_start)["shade_value"])
+        scores: List[float] = []
+        cands: List[dict] = []
+        for p, rt, pc in base:
+            live = self.graph.evaluate_route_live(rt, walk_speed)
+            if 2.0 * live["walk_min"] * 60.0 + self._BREAK_MIN_STAY_S > dur_s:
+                continue
+            cand = {
+                "kind": str(p["kind"]),
+                "zone": str(p.get("zone", "district_surround")),
+                "campus": pc,
+                "walk_min": live["walk_min"],
+                "shade_pct": live["shade_pct"],
+                "crowd_level": live["crowd_level"],
+                "price_tier": str(p.get("price_tier", "mid")),
+                "crossing_delay_min": live["delay_min"],
+                "is_infill": bool(p.get("is_infill", False)),
+                "crosses_rail": bool(rt.has_bridge or ("rail_crossing" in rt.corridor_tags)),
+                "crosses_gate": bool(rt.has_gate or live["has_barrier"]),
+                "target_gated": self.is_campus_gated(orig_c, pc),
+            }
+            scores.append(destination_score(
+                role=role, origin_bucket=origin_bucket, intent=intent, orig_campus=orig_c,
+                origin_gated=orig_g, cand=cand, urgency="low", heat_sensitivity=heat_sens,
+                shade_val=shade_val,
+            ))
+            cands.append(p)
+        if not cands:
+            return None
+        inv_t = 1.0 / PICK_DESTINATION_TEMPERATURE
+        m = max(scores)
+        w = [math.exp(max(-40.0, (sc - m) * inv_t)) for sc in scores]
+        r = u * sum(w)
+        acc = 0.0
+        for p, wi in zip(cands, w):
+            acc += wi
+            if r <= acc:
+                return p
+        return cands[-1]
+
+    def pick_onsite_food(self, rng: random.Random, zone: str) -> Optional[dict]:
+        """Lunch venue inside the work zone polygon (cafeteria / cafe / restaurant)."""
+        pool = self._onsite_cache.get(zone)
+        if pool is None:
+            pool = [
+                p
+                for k in ("cafeteria", "cafe", "restaurant")
+                for p in self.pois_by_kind.get(k, ())
+                if self.in_zone(zone, float(p["x"]), float(p["y"]))
+            ]
+            self._onsite_cache[zone] = pool
+        if not pool:
+            return None
+        return pool[rng.randrange(len(pool))]
+
     def pick_infill_housing(self, rng: random.Random, role: str) -> Optional[Tuple[int, Optional[str]]]:
         if role == "bgu_student" and self._infill_student_anchors:
             return self._sample_weighted(rng, self._infill_student_anchors, self._infill_student_cumw)
@@ -1287,6 +1515,26 @@ class _AnchorPool:
             return pool[rng.randrange(len(pool))]
         return rng.randrange(len(self.nodes)), None
 
+    def rail_side(self, x: float, y: float) -> int:
+        """+1 / -1 side of the railway mainline (sign of the cross product with the nearest rail
+        segment); 0 when the world has no rail line."""
+        best_d, side = float("inf"), 0
+        for (ax, ay), (bx, by) in zip(self.rail_line, self.rail_line[1:]):
+            vx, vy = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy or 1.0)))
+            d = (x - ax - t * vx) ** 2 + (y - ay - t * vy) ** 2
+            if d < best_d:
+                best_d = d
+                side = 1 if vx * (y - ay) - vy * (x - ax) > 0 else -1
+        return side
+
+    def node_rail_side(self, node: int) -> int:
+        s = self._rail_side_cache.get(node)
+        if s is None:
+            s = self.rail_side(self.graph.node_x_l[node], self.graph.node_y_l[node])
+            self._rail_side_cache[node] = s
+        return s
+
     def pick_portal_for_origin(
         self,
         rng: random.Random,
@@ -1296,6 +1544,16 @@ class _AnchorPool:
         portals = self.portals_by_origin.get(origin_bucket)
         if not portals:
             return None
+        if origin_bucket == "greater_beersheba_commuter" and self.rail_line:
+            # Assumed, to be checked with Ariel: road commuters (car/bus) park or alight on the same
+            # side of the railway as their destination (Gav-Yam parking and bus stops are on the
+            # Gav-Yam side; BGU/Soroka ones on the city side), so they do not walk across the rail
+            # footbridges from a far-side road portal. Rail riders (train portal) keep crossing.
+            # If no road portal lies on the destination's side, all portals stay candidates.
+            dest_side = self.node_rail_side(work_node)
+            same_side = [p for p in portals if self.rail_side(float(p["x"]), float(p["y"])) == dest_side]
+            if same_side:
+                portals = same_side
         if len(portals) == 1:
             return portals[0]
 
@@ -1311,7 +1569,7 @@ class _AnchorPool:
             else:
                 base_w = max(0.05, float(p.get("weight", 1.0)))
             d = math.hypot(float(p["x"]) - wx, float(p["y"]) - wy)
-            w = base_w / (0.65 + d / 1200.0)
+            w = base_w / (0.65 + d / PORTAL_DECAY_M)
             weights.append(w)
             tot += w
 
@@ -1372,7 +1630,7 @@ def _resolve_origin_anchor(
     if origin_bucket == "adjacent_neighborhood_b":
         portal = pools.pick_portal_for_origin(rng, "adjacent_neighborhood_b", work_node)
         portal_id = str(portal["id"]) if portal is not None else None
-        if rng.random() < 0.70:
+        if rng.random() < NB_BUILDING_SHARE:
             nid, pid = pools.pick_node_in_zone(
                 rng, "neighborhood_b", ("housing", "residential"), prefer_base=True, weight_field="est_residents"
             )
@@ -1382,8 +1640,11 @@ def _resolve_origin_anchor(
         nid, pid = pools.pick_node_in_zone(rng, "neighborhood_b", prefer_base=True, weight_field="est_residents")
         return "neighborhood_b", nid, pid, None
 
-    # district_live_work
-    if pools.has_infill_housing:
+    # district_live_work. Only agents who convert to live-work in Connected Mixed-Use move into infill
+    # housing; agents who already live in the district in the baseline keep their baseline home, so
+    # identity stays paired across scenarios (pools.keep_baseline_home is set per agent by
+    # generate_population).
+    if pools.has_infill_housing and not pools.keep_baseline_home:
         picked = pools.pick_infill_housing(rng, role)
         if picked is not None:
             nid, pid = picked
@@ -1396,6 +1657,255 @@ def _resolve_origin_anchor(
         rng, "bgu_campus", ("dormitory", "bgu_student_center", "campus_building"), prefer_base=True, weight_field="est_residents"
     )
     return "bgu_campus", nid, pid, None
+
+
+# ---------------------------------------------------------------------------
+# Empirical visit windows from GPS (v3)
+#
+# Source for every parameter in this block: Decell/PGL StageB1 (Noam, parametrization-datasets),
+# avg weekday Nov 2019-Feb 2020 excl. Sun/Thu, adults 18+; arrivals into POI polygon and stay
+# per visit (a stop is >= 15 min in place). Aggregate profiles live in
+# data/gps_schedule_profiles.json (source id "decell_pgl_gps" in population_spec.json).
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Opt-in sensitivity overrides (environment variables). Unset = the documented defaults, so normal
+# runs are unchanged. Used for mock sensitivity studies only (runs-mock/sensitivity/).
+#   IC_MEETING_RATE_SCALE   multiplier on all collaboration meeting rates (default 1.0)
+#   IC_SOROKA_SHIFT_SPLIT   morning,afternoon,night shares of Soroka staff (default "46,34,20")
+#   IC_NB_BUILDING_SHARE    share of Neighborhood B agents housed in a modeled building rather
+#                           than starting at a walk/bike portal (default 0.70)
+#   IC_PORTAL_DECAY_M       distance scale of the portal choice decay, m (default 1200)
+# ---------------------------------------------------------------------------
+def _env_float(name: str, default: float) -> float:
+    v = os.environ.get(name)
+    return default if v in (None, "") else float(v)
+
+
+MEETING_RATE_SCALE = _env_float("IC_MEETING_RATE_SCALE", 1.0)
+_shift = [float(x) for x in os.environ.get("IC_SOROKA_SHIFT_SPLIT", "46,34,20").split(",")]
+SOROKA_SHIFT_CUM = (_shift[0] / sum(_shift), (_shift[0] + _shift[1]) / sum(_shift))
+NB_BUILDING_SHARE = _env_float("IC_NB_BUILDING_SHARE", 0.70)
+PORTAL_DECAY_M = _env_float("IC_PORTAL_DECAY_M", 1200.0)
+
+
+GPS_PROFILES_PATH = Path(__file__).resolve().parent.parent / "data" / "gps_schedule_profiles.json"
+DAY_LAST_START_S = 85800  # latest schedulable activity start (23:50), as in _sort_and_space_schedule
+MIN_STOP_S = 900  # GPS stop definition (>= 15 min); also the schedule's minimum activity spacing
+_GPS_PROFILE_CACHE: Optional[Dict[str, dict]] = None
+
+
+def _gps_profiles() -> Dict[str, dict]:
+    """Load the GPS arrival/stay profiles once and precompute cumulative weights."""
+    global _GPS_PROFILE_CACHE
+    if _GPS_PROFILE_CACHE is None:
+        with GPS_PROFILES_PATH.open("r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+        bins = raw["stay_bins"]
+        out: Dict[str, dict] = {}
+        for key, prof in raw["profiles"].items():
+            hours = [float(v) for v in prof["arrival_hour_pct"]]
+            stay_keys = list(bins.keys())
+            out[key] = {
+                "hour_pct": hours,
+                "stay": [
+                    (float(prof["stay_pct"][k]), 60.0 * float(bins[k]["sample_min"]), 60.0 * float(bins[k]["sample_max"]))
+                    for k in stay_keys
+                ],
+                "visit_model": prof.get("visit_model"),
+            }
+        _GPS_PROFILE_CACHE = out
+    return _GPS_PROFILE_CACHE
+
+
+def _weighted_index(u: float, weights: Sequence[float]) -> int:
+    total = sum(weights)
+    r = u * total
+    acc = 0.0
+    for i, w in enumerate(weights):
+        acc += w
+        if r < acc:
+            return i
+    return max(i for i, w in enumerate(weights) if w > 0)
+
+
+def _draw_gps_arrival_s(
+    rng: random.Random, key: str, hours: Optional[Tuple[int, int]] = None
+) -> int:
+    """Arrival time: hour drawn from the profile's arrival_hour_pct (optionally restricted to the
+    inclusive hour range `hours` and renormalized), minute uniform within the hour. Two draws."""
+    pct = _gps_profiles()[key]["hour_pct"]
+    if hours is not None:
+        lo, hi = hours
+        pct = [p if lo <= h <= hi else 0.0 for h, p in enumerate(pct)]
+    h = _weighted_index(rng.random(), pct)
+    t = h * 3600.0 + rng.random() * 3600.0
+    return max(0, min(DAY_LAST_START_S - MIN_STOP_S, int(t)))
+
+
+def _draw_gps_stay_s(rng: random.Random, key: str) -> int:
+    """Visit duration from the profile's stay bins: <=30 min -> U(15, 30) min (Decell stops are
+    >= 15 min), 30 min-4 h -> U(30, 240), 4-10 h -> U(240, 600), >10 h -> U(600, 720). Two draws."""
+    stay = _gps_profiles()[key]["stay"]
+    i = _weighted_index(rng.random(), [w for w, _, _ in stay])
+    _, lo, hi = stay[i]
+    return int(lo + rng.random() * (hi - lo))
+
+
+def _gps_visit_window(rng: random.Random, key: str) -> Tuple[int, int]:
+    """(arrival, departure) for one visit; departure = arrival + duration, clipped to the day."""
+    t_arr = _draw_gps_arrival_s(rng, key)
+    t_dep = min(DAY_LAST_START_S, t_arr + _draw_gps_stay_s(rng, key))
+    return t_arr, t_dep
+
+
+def _work_visit_model(key: str) -> Optional[dict]:
+    """Fitted multi-visit parameters for a Work profile (derived block of the profiles JSON)."""
+    return _gps_profiles()[key].get("visit_model")
+
+
+def _sample_work_visits(rng: random.Random, key: str, model: dict) -> List[Tuple[int, int]]:
+    """One weekday of POI visits for a Work-group agent: 1..3 visits separated by off-site breaks.
+
+    Why several visits: Decell's Work class needs >= 60% of 09:00-15:00 at the POI (>= 3.6 h),
+    yet most Work visits last 30 min-4 h, so Work people must leave the polygon (lunch, errands,
+    other sites) and come back. Model (parameters fitted by fit_visit_model.py, stored in
+    data/gps_schedule_profiles.json -> profiles[key].visit_model):
+      - with probability part_time_share: a single visit drawn as in _gps_visit_window
+        (part-time / infrequent people; arrival and stay straight from the GPS profile);
+      - otherwise K visits with P(K) = visits_pmf; first arrival hour from the GPS arrival
+        profile restricted to first_arrival_hours (renormalized); day span (first arrival to
+        last departure) ~ N(span_mean_h, span_sd_h) clipped to [span_min_h, span_max_h];
+        K-1 breaks of U(20, 90) min; on-site time split across the K visits at uniform cut
+        points (each visit >= 15 min, the Decell stop threshold).
+    A fixed number of draws is used whatever the outcome, so every scenario consumes the same
+    schedule stream for the same PID.
+    """
+    u_part = rng.random()
+    a_pt, d_pt = _gps_visit_window(rng, key)
+    u_k = rng.random()
+    t1 = _draw_gps_arrival_s(rng, key, hours=tuple(model["first_arrival_hours"]))
+    span = rng.gauss(float(model["span_mean_h"]) * 3600.0, float(model["span_sd_h"]) * 3600.0)
+    breaks = [rng.uniform(1200.0, 5400.0), rng.uniform(1200.0, 5400.0)]
+    cuts = sorted([rng.random(), rng.random()])
+
+    if u_part < float(model["part_time_share"]):
+        return [(a_pt, d_pt)]
+    pmf = [float(x) for x in model["visits_pmf"]]
+    k = 1 if u_k < pmf[0] else (2 if u_k < pmf[0] + pmf[1] else 3)
+    span = max(float(model["span_min_h"]) * 3600.0, min(float(model["span_max_h"]) * 3600.0, span))
+    end = min(float(DAY_LAST_START_S), t1 + span)
+    span = end - t1
+    while k > 1 and span - sum(breaks[: k - 1]) < k * (MIN_STOP_S + 300):
+        k -= 1
+    on_site = span - sum(breaks[: k - 1])
+    if k == 1:
+        return [(t1, int(end))]
+    free = on_site - k * MIN_STOP_S
+    fr = cuts[:1] if k == 2 else cuts
+    bounds = [0.0] + list(fr) + [1.0]
+    out: List[Tuple[int, int]] = []
+    t = float(t1)
+    for i in range(k):
+        length = MIN_STOP_S + free * (bounds[i + 1] - bounds[i])
+        out.append((int(t), int(t + length)))
+        t += length + (breaks[i] if i < k - 1 else 0.0)
+    return out
+
+
+def _fits_window(start_t: int, t_arr: int, t_dep: int) -> bool:
+    """Within-visit activity kept only if it fits inside the drawn window (15-min margins)."""
+    return t_arr + MIN_STOP_S <= start_t <= t_dep - MIN_STOP_S
+
+
+def _act(
+    start_t: int,
+    kind: str,
+    intent: Optional[str],
+    node: int,
+    poi: Optional[str],
+    dwell_s: int,
+    outdoor: bool,
+    urgency: str,
+) -> ScheduledActivity:
+    return ScheduledActivity(
+        start_t=int(start_t),
+        activity_kind=kind,
+        intent=intent,
+        target_node=node,
+        target_poi_id=poi,
+        dwell_s=int(dwell_s),
+        is_outdoor_dwell=outdoor,
+        urgency=urgency,
+    )
+
+
+def _work_day_activities(
+    rng: random.Random,
+    wrng: random.Random,
+    pools: "_AnchorPool",
+    visits: List[Tuple[int, int]],
+    work_zone: str,
+    work_node: int,
+    work_poi: Optional[str],
+    alt_node: int,
+    alt_poi: Optional[str],
+    first_break_meeting: Optional[Tuple[int, Optional[str]]],
+    commute_dwell_s: float,
+    first_urgency: str,
+    *,
+    role: str,
+    origin_bucket: str,
+    walk_speed: float,
+    heat_sens: float,
+) -> List[ScheduledActivity]:
+    """Activities for a multi-visit Work day (visits from _sample_work_visits).
+
+    Entry at the first visit, an off-site break between consecutive visits (a meeting at another
+    site if `first_break_meeting` is given, otherwise a venue outside the work zone polygon chosen
+    by _AnchorPool.pick_break_venue with the destination-choice utility), a return to work after each break, and an
+    on-site lunch when no break covers lunch time. Breaks use intent=None so the agent goes to the
+    drawn venue: leaving the POI polygon is the calibrated behaviour (Decell visits)."""
+    acts: List[ScheduledActivity] = []
+    t_arr = visits[0][0]
+    acts.append(_act(t_arr, "commute_in", None, work_node, work_poi, commute_dwell_s, False, first_urgency))
+    lunch_break = False
+    cur_node = work_node
+    for i in range(len(visits) - 1):
+        b_start, b_end = visits[i][1], visits[i + 1][0]
+        h = b_start / 3600.0
+        if i == 0 and first_break_meeting is not None:
+            node, poi = first_break_meeting
+            acts.append(_act(b_start, "meeting", None, node, poi, b_end - b_start, False, "med"))
+        else:
+            kind = "lunch" if 11.5 <= h <= 14.5 else ("coffee" if h < 17.0 else "errand")
+            u_break = wrng.random()
+            venue = pools.pick_break_venue(
+                u_break, origin_node=cur_node, zone=work_zone, intent=kind, t_start=b_start,
+                dur_s=b_end - b_start, role=role, origin_bucket=origin_bucket,
+                walk_speed=walk_speed, heat_sens=heat_sens,
+            )
+            lunch_break = lunch_break or kind == "lunch"
+            if venue is not None:
+                acts.append(_act(b_start, kind, None, int(venue["node_id"]), str(venue["id"]), b_end - b_start, True, "low"))
+            else:
+                # No venue reachable within the break: the agent stays where it is (intent None, so
+                # the outcome does not depend on the world through the runtime destination choice).
+                acts.append(_act(b_start, kind, None, cur_node, None, b_end - b_start, True, "low"))
+        back_node, back_poi = (alt_node, alt_poi) if i % 2 == 0 else (work_node, work_poi)
+        acts.append(_act(b_end, "work_study", None, back_node, back_poi, rng.uniform(3600, 7200), False, "med"))
+        cur_node = back_node
+    # On-site lunch (inside the polygon) when the day spans lunch and no break was a lunch exit.
+    t_lunch = _clamp_t(rng.gauss(_hm(12, 45), 30 * 60), int(_hm(11, 45)), int(_hm(14, 15)))
+    lunch_dwell = rng.uniform(1500, 2700)
+    if not lunch_break:
+        for a, d in visits:
+            if _fits_window(t_lunch, a, d):
+                food = pools.pick_onsite_food(wrng, work_zone)
+                if food is not None:
+                    acts.append(_act(t_lunch, "lunch", None, int(food["node_id"]), str(food["id"]), lunch_dwell, True, "low"))
+                    acts.append(_act(_clamp_t(t_lunch + lunch_dwell), "work_study", None, work_node, work_poi, 3600, False, "med"))
+                break
+    return acts
 
 
 def _sort_and_space_schedule(activities: List[ScheduledActivity]) -> List[ScheduledActivity]:
@@ -1412,206 +1922,93 @@ def _sort_and_space_schedule(activities: List[ScheduledActivity]) -> List[Schedu
 
 
 def _build_bgu_student(
-    pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
+    pid: int,
+    rng: random.Random,
+    pools: _AnchorPool,
+    origin_bucket: str,
+    featured: Optional[dict] = None,
+    *,
+    trng: random.Random,
+    wrng: random.Random,
+    hrng: random.Random,
+    srng: random.Random,
+    krng: random.Random,
 ) -> AgentSpec:
-    if pools.has_infill_campus and rng.random() < 0.30:
-        picked_c = pools.pick_infill_campus(rng)
+    # Paired streams (see _agent_streams): rng = schedule, trng = traits,
+    # wrng = work/destination anchors (world-dependent), hrng = home anchor,
+    # srng = scenario-only activities.
+    if pools.has_infill_campus and wrng.random() < 0.30:
+        picked_c = pools.pick_infill_campus(wrng)
         work_node, work_poi = picked_c if picked_c is not None else pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     else:
         work_node, work_poi = pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
-    if pools.has_infill_campus and rng.random() < 0.34:
-        picked_c2 = pools.pick_infill_campus(rng)
+    if pools.has_infill_campus and wrng.random() < 0.34:
+        picked_c2 = pools.pick_infill_campus(wrng)
         work_node2, work_poi2 = picked_c2 if picked_c2 is not None else pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     else:
         work_node2, work_poi2 = pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "bgu_campus", ("campus_building", "bgu_academic", "bgu_student_center"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
-        rng, pools, origin_bucket, "bgu_student", work_node
+        hrng, pools, origin_bucket, "bgu_student", work_node
     )
 
-    walk_speed = rng.uniform(1.28, 1.54)
-    heat_sens = rng.uniform(0.35, 0.78)
-    price_sens = rng.uniform(0.65, 0.95)
-    social = rng.uniform(0.45, 0.92)
+    walk_speed = trng.uniform(1.28, 1.54)
+    heat_sens = trng.uniform(0.35, 0.78)
+    price_sens = trng.uniform(0.65, 0.95)
+    social = trng.uniform(0.45, 0.92)
     is_lw = origin_bucket == "district_live_work"
     is_ext = origin_bucket in ("center_israel_train", "greater_beersheba_commuter")
 
     acts: List[ScheduledActivity] = []
 
-    t_arr = _clamp_t(rng.gauss(_hm(8, 45), 38 * 60), int(_hm(7, 35)), int(_hm(10, 35)))
-    acts.append(
-        ScheduledActivity(
-            start_t=t_arr,
-            activity_kind="commute_in",
-            intent=None,
-            target_node=work_node,
-            target_poi_id=work_poi,
-            dwell_s=int(rng.uniform(4500, 8400)),
-            is_outdoor_dwell=False,
-            urgency="high" if t_arr < _hm(9, 0) else "med",
-        )
-    )
-
-    if rng.random() < 0.48:
-        t_mid = _clamp_t(t_arr + rng.uniform(4200, 7200), int(_hm(9, 45)), int(_hm(11, 40)))
-        if rng.random() < 0.55:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_mid,
-                    activity_kind="coffee",
-                    intent="coffee",
-                    target_node=work_node2,
-                    target_poi_id=None,
-                    dwell_s=int(rng.uniform(900, 1800)),
-                    is_outdoor_dwell=True,
-                    urgency="low",
-                )
-            )
+    # Campus day: 1..3 visits fitted to the GPS BGU|Work profile (see _sample_work_visits).
+    visits = _sample_work_visits(rng, "BGU|Work", _work_visit_model("BGU|Work"))
+    t_arr, t_dep = visits[0][0], visits[-1][1]
+    # Old afternoon Gav-Yam meeting rate (0.35 x 0.32) now applies to the first break, if any.
+    # Meeting rates: assumed, no source (schema 4.0); the bridge camera (edge 1442) suggests they are
+    # high, see validate_cameras.py; to confirm with Ariel.
+    meeting = None
+    if rng.random() < 0.112 * MEETING_RATE_SCALE:
+        if pools.has_infill_offices and wrng.random() < 0.45:
+            picked_off = pools.pick_infill_office(wrng)
+            meeting = picked_off if picked_off is not None else pools.pick_node_in_zone(wrng, "gavyam_tech", ("tech_office", "gavyam_tech"))
         else:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_mid,
-                    activity_kind="work_study",
-                    intent=None,
-                    target_node=work_node2,
-                    target_poi_id=work_poi2,
-                    dwell_s=int(rng.uniform(3600, 6000)),
-                    is_outdoor_dwell=False,
-                    urgency="med",
-                )
-            )
-
-    t_lunch = _clamp_t(rng.gauss(_hm(12, 45), 35 * 60), int(_hm(11, 45)), int(_hm(14, 25)))
-    acts.append(
-        ScheduledActivity(
-            start_t=t_lunch,
-            activity_kind="lunch",
-            intent="lunch",
-            target_node=work_node,
-            target_poi_id=None,
-            dwell_s=int(rng.uniform(1800, 3300)),
-            is_outdoor_dwell=True,
-            urgency="low",
-        )
+            meeting = pools.pick_node_in_zone(wrng, "gavyam_tech", ("tech_office", "gavyam_tech"))
+    acts.extend(
+        _work_day_activities(rng, wrng, pools, visits, "bgu_campus", work_node, work_poi, work_node2, work_poi2,
+                             meeting, rng.uniform(4500, 8400), "high" if t_arr < _hm(9, 0) else "med",
+                             role="bgu_student", origin_bucket=origin_bucket, walk_speed=walk_speed, heat_sens=heat_sens)
     )
-
-    acts.append(
-        ScheduledActivity(
-            start_t=_clamp_t(t_lunch + rng.uniform(2700, 4200), int(_hm(13, 15)), int(_hm(15, 45))),
-            activity_kind="work_study",
-            intent=None,
-            target_node=work_node2,
-            target_poi_id=work_poi2,
-            dwell_s=int(rng.uniform(5400, 10800)),
-            is_outdoor_dwell=False,
-            urgency="med",
-        )
-    )
-
-    if rng.random() < 0.35:
-        t_brk = _clamp_t(rng.uniform(_hm(15, 30), _hm(17, 15)))
-        if rng.random() < 0.32:
-            if pools.has_infill_offices and rng.random() < 0.45:
-                picked_off = pools.pick_infill_office(rng)
-                gy_node, gy_poi = picked_off if picked_off is not None else pools.pick_node_in_zone(rng, "gavyam_tech", ("tech_office", "gavyam_tech"))
-            else:
-                gy_node, gy_poi = pools.pick_node_in_zone(rng, "gavyam_tech", ("tech_office", "gavyam_tech"))
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_brk,
-                    activity_kind="meeting",
-                    intent=None,
-                    target_node=gy_node,
-                    target_poi_id=gy_poi,
-                    dwell_s=int(rng.uniform(3600, 5400)),
-                    is_outdoor_dwell=False,
-                    urgency="med",
-                )
-            )
-        else:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_brk,
-                    activity_kind="coffee",
-                    intent="coffee",
-                    target_node=work_node,
-                    target_poi_id=None,
-                    dwell_s=int(rng.uniform(1200, 2100)),
-                    is_outdoor_dwell=True,
-                    urgency="low",
-                )
-            )
 
     if is_lw:
-        if rng.random() < 0.55:
-            acts.append(
-                ScheduledActivity(
-                    start_t=_clamp_t(rng.gauss(_hm(17, 25), 25 * 60), int(_hm(16, 35)), int(_hm(18, 10))),
-                    activity_kind="commute_out",
-                    intent=None,
-                    target_node=home_node,
-                    target_poi_id=home_poi,
-                    dwell_s=1800,
-                    is_outdoor_dwell=False,
-                    urgency="low",
-                )
-            )
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(19, 25), 42 * 60), int(_hm(18, 20)), int(_hm(21, 15))),
-                activity_kind="post_work_choice",
-                intent="dinner" if rng.random() < 0.58 else "evening_leisure",
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=int(rng.uniform(2700, 4800)),
-                is_outdoor_dwell=True,
-                urgency="low",
-            )
-        )
-        if pools.has_infill_housing and rng.random() < 0.48:
-            acts.append(
-                ScheduledActivity(
-                    start_t=_clamp_t(rng.uniform(_hm(20, 45), _hm(22, 15))),
-                    activity_kind="evening_leisure",
-                    intent="evening_leisure",
-                    target_node=home_node,
-                    target_poi_id=None,
-                    dwell_s=int(rng.uniform(1800, 3000)),
-                    is_outdoor_dwell=True,
-                    urgency="low",
-                )
-            )
-            acts.append(
-                ScheduledActivity(
-                    start_t=_clamp_t(rng.uniform(_hm(22, 0), _hm(23, 30))),
-                    activity_kind="commute_out",
-                    intent=None,
-                    target_node=home_node,
-                    target_poi_id=home_poi,
-                    dwell_s=900,
-                    is_outdoor_dwell=False,
-                    urgency="low",
-                )
-            )
+        acts.append(_act(t_dep, "commute_out", None, home_node, home_poi, 1800, False, "low"))
+        t_eve = _clamp_t(rng.gauss(_hm(19, 25), 42 * 60), int(_hm(18, 20)), int(_hm(21, 15)))
+        eve_intent = "dinner" if rng.random() < 0.58 else "evening_leisure"
+        eve_dwell = rng.uniform(2700, 4800)
+        if t_eve >= t_dep + MIN_STOP_S:
+            acts.append(_act(t_eve, "post_work_choice", eve_intent, home_node, home_poi, eve_dwell, True, "low"))
+        # Scenario effect, not an identity break: late leisure near home exists only where the world
+        # has S3 infill housing / mixed use. All its draws come from the scenario stream (srng), so
+        # this branch never shifts any other draw of the agent.
+        u_late = srng.random()
+        t_late = _clamp_t(srng.uniform(_hm(20, 45), _hm(22, 15)))
+        late_dwell = srng.uniform(1800, 3000)
+        t_late_home = _clamp_t(srng.uniform(_hm(22, 0), _hm(23, 30)))
+        if pools.has_infill_housing and u_late < 0.48 and t_late >= t_dep + MIN_STOP_S:
+            acts.append(_act(t_late, "evening_leisure", "evening_leisure", home_node, None, late_dwell, True, "low"))
+            acts.append(_act(t_late_home, "commute_out", None, home_node, home_poi, 900, False, "low"))
     else:
         acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(17, 20), 30 * 60), int(_hm(16, 25)), int(_hm(18, 20))),
-                activity_kind="post_work_choice",
-                intent="dinner" if rng.random() < 0.5 else "evening_leisure",
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=900,
-                is_outdoor_dwell=(is_ext and origin_bucket == "center_israel_train"),
-                urgency="high" if origin_bucket == "center_israel_train" else ("med" if is_ext else "low"),
-            )
+            _act(t_dep, "post_work_choice", "dinner" if rng.random() < 0.5 else "evening_leisure", home_node, home_poi, 900,
+                 (is_ext and origin_bucket == "center_israel_train"),
+                 "high" if origin_bucket == "center_israel_train" else ("med" if is_ext else "low"))
         )
 
     return AgentSpec(
@@ -1642,177 +2039,87 @@ def _build_bgu_student(
 
 
 def _build_bgu_faculty(
-    pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
+    pid: int,
+    rng: random.Random,
+    pools: _AnchorPool,
+    origin_bucket: str,
+    featured: Optional[dict] = None,
+    *,
+    trng: random.Random,
+    wrng: random.Random,
+    hrng: random.Random,
+    srng: random.Random,
+    krng: random.Random,
 ) -> AgentSpec:
-    if pools.has_infill_campus and rng.random() < 0.34:
-        picked_c = pools.pick_infill_campus(rng)
+    # Paired streams (see _agent_streams): rng = schedule, trng = traits,
+    # wrng = work/destination anchors (world-dependent), hrng = home anchor,
+    # srng = scenario-only activities.
+    if pools.has_infill_campus and wrng.random() < 0.34:
+        picked_c = pools.pick_infill_campus(wrng)
         work_node, work_poi = picked_c if picked_c is not None else pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     else:
         work_node, work_poi = pools.pick_node_in_zone(
-            rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
-        rng, pools, origin_bucket, "bgu_faculty", work_node
+        hrng, pools, origin_bucket, "bgu_faculty", work_node
     )
 
-    walk_speed = rng.uniform(1.18, 1.42)
-    heat_sens = rng.uniform(0.50, 0.85)
-    price_sens = rng.uniform(0.20, 0.50)
-    social = rng.uniform(0.45, 0.82)
+    walk_speed = trng.uniform(1.18, 1.42)
+    heat_sens = trng.uniform(0.50, 0.85)
+    price_sens = trng.uniform(0.20, 0.50)
+    social = trng.uniform(0.45, 0.82)
     is_lw = origin_bucket == "district_live_work"
     is_ext = origin_bucket in ("center_israel_train", "greater_beersheba_commuter")
-    has_child = bool(featured["has_child"]) if featured else (is_lw and rng.random() < 0.25)
+    u_child = trng.random()
+    has_child = bool(featured["has_child"]) if featured else (is_lw and u_child < 0.25)
 
     acts: List[ScheduledActivity] = []
-    t_arr = _clamp_t(rng.gauss(_hm(8, 50), 28 * 60), int(_hm(7, 50)), int(_hm(10, 10)))
+    # Campus day: 1..3 visits fitted to the GPS BGU|Work profile (see _sample_work_visits).
+    visits = _sample_work_visits(rng, "BGU|Work", _work_visit_model("BGU|Work"))
+    t_arr, t_dep = visits[0][0], visits[-1][1]
     if has_child and pools.has_kindergarten:
-        kg = pools.pick_poi(rng, ("kindergarten",))
-        if kg is not None:
-            t_kg = _clamp_t(t_arr - 1200, int(_hm(7, 30)), int(_hm(8, 50)))
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_kg,
-                    activity_kind="kindergarten",
-                    intent="kindergarten",
-                    target_node=int(kg["node_id"]),
-                    target_poi_id=str(kg["id"]),
-                    dwell_s=600,
-                    is_outdoor_dwell=True,
-                    urgency="high",
-                )
-            )
-            t_arr = _clamp_t(t_kg + 1000)
+        kg = pools.pick_kindergarten_in_district(krng)
+        # Drop-off only before morning arrivals (kindergartens open ~07:00-08:30).
+        if kg is not None and t_arr <= _hm(10, 0):
+            t_kg = _clamp_t(max(_hm(6, 45), t_arr - 1200))
+            acts.append(_act(t_kg, "kindergarten", "kindergarten", int(kg["node_id"]), str(kg["id"]), 600, True, "high"))
 
-    acts.append(
-        ScheduledActivity(
-            start_t=t_arr,
-            activity_kind="commute_in",
-            intent=None,
-            target_node=work_node,
-            target_poi_id=work_poi,
-            dwell_s=int(rng.uniform(5400, 8400)),
-            is_outdoor_dwell=False,
-            urgency="med",
-        )
-    )
-
+    # Collaboration meetings (old rates: 40 % Soroka, 34 % Gav-Yam) take the first break, if any.
+    # Meeting rates: assumed, no source (schema 4.0); the bridge camera (edge 1442) suggests they are
+    # high, see validate_cameras.py; to confirm with Ariel.
     collab_roll = 0.10 if (featured and featured["pid"] == 3) else rng.random()
-    if collab_roll < 0.40:
-        sor_node, sor_poi = pools.pick_node_in_zone(
-            rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True
+    meeting = None
+    if collab_roll < 0.40 * MEETING_RATE_SCALE:
+        meeting = pools.pick_node_in_zone(
+            wrng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True
         )
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.uniform(_hm(10, 15), _hm(11, 35))),
-                activity_kind="meeting",
-                intent=None,
-                target_node=sor_node,
-                target_poi_id=sor_poi,
-                dwell_s=int(rng.uniform(3000, 4800)),
-                is_outdoor_dwell=False,
-                urgency="med",
-            )
-        )
-    elif collab_roll < 0.74:
-        if pools.has_infill_offices and rng.random() < 0.45:
-            picked_off = pools.pick_infill_office(rng)
-            gy_node, gy_poi = picked_off if picked_off is not None else pools.pick_node_in_zone(rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True)
+    elif collab_roll < 0.74 * MEETING_RATE_SCALE:
+        if pools.has_infill_offices and wrng.random() < 0.45:
+            picked_off = pools.pick_infill_office(wrng)
+            meeting = picked_off if picked_off is not None else pools.pick_node_in_zone(wrng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True)
         else:
-            gy_node, gy_poi = pools.pick_node_in_zone(
-                rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True
+            meeting = pools.pick_node_in_zone(
+                wrng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True
             )
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.uniform(_hm(10, 15), _hm(11, 35))),
-                activity_kind="meeting",
-                intent=None,
-                target_node=gy_node,
-                target_poi_id=gy_poi,
-                dwell_s=int(rng.uniform(3000, 4800)),
-                is_outdoor_dwell=False,
-                urgency="med",
-            )
-        )
-
-    t_lunch = _clamp_t(rng.gauss(_hm(12, 55), 25 * 60), int(_hm(12, 0)), int(_hm(14, 5)))
-    acts.append(
-        ScheduledActivity(
-            start_t=t_lunch,
-            activity_kind="lunch",
-            intent="lunch",
-            target_node=work_node,
-            target_poi_id=None,
-            dwell_s=int(rng.uniform(2100, 3600)),
-            is_outdoor_dwell=True,
-            urgency="low",
-        )
+    acts.extend(
+        _work_day_activities(rng, wrng, pools, visits, "bgu_campus", work_node, work_poi, work_node, work_poi,
+                             meeting, rng.uniform(5400, 8400), "med",
+                             role="bgu_faculty", origin_bucket=origin_bucket, walk_speed=walk_speed, heat_sens=heat_sens)
     )
-    acts.append(
-        ScheduledActivity(
-            start_t=_clamp_t(t_lunch + rng.uniform(3000, 4500), int(_hm(13, 30)), int(_hm(15, 20))),
-            activity_kind="work_study",
-            intent=None,
-            target_node=work_node,
-            target_poi_id=work_poi,
-            dwell_s=int(rng.uniform(5400, 9600)),
-            is_outdoor_dwell=False,
-            urgency="low",
-        )
-    )
-
-    if rng.random() < 0.45:
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.uniform(_hm(15, 15), _hm(16, 40))),
-                activity_kind="coffee",
-                intent="coffee",
-                target_node=work_node,
-                target_poi_id=None,
-                dwell_s=int(rng.uniform(1200, 2100)),
-                is_outdoor_dwell=True,
-                urgency="low",
-            )
-        )
 
     if is_lw:
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(17, 25), 24 * 60), int(_hm(16, 40)), int(_hm(18, 10))),
-                activity_kind="commute_out",
-                intent=None,
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=2400,
-                is_outdoor_dwell=False,
-                urgency="low",
-            )
-        )
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(19, 35), 40 * 60), int(_hm(18, 30)), int(_hm(21, 15))),
-                activity_kind="post_work_choice",
-                intent="dinner",
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=int(rng.uniform(2400, 4200)),
-                is_outdoor_dwell=True,
-                urgency="low",
-            )
-        )
+        acts.append(_act(t_dep, "commute_out", None, home_node, home_poi, 2400, False, "low"))
+        t_eve = _clamp_t(rng.gauss(_hm(19, 35), 40 * 60), int(_hm(18, 30)), int(_hm(21, 15)))
+        eve_dwell = rng.uniform(2400, 4200)
+        if t_eve >= t_dep + MIN_STOP_S:
+            acts.append(_act(t_eve, "post_work_choice", "dinner", home_node, home_poi, eve_dwell, True, "low"))
     else:
         acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(17, 20), 28 * 60), int(_hm(16, 30)), int(_hm(18, 15))),
-                activity_kind="post_work_choice",
-                intent="dinner",
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=900,
-                is_outdoor_dwell=(origin_bucket == "center_israel_train"),
-                urgency="high" if origin_bucket == "center_israel_train" else ("med" if is_ext else "low"),
-            )
+            _act(t_dep, "post_work_choice", "dinner", home_node, home_poi, 900, (origin_bucket == "center_israel_train"),
+                 "high" if origin_bucket == "center_israel_train" else ("med" if is_ext else "low"))
         )
 
     return AgentSpec(
@@ -1843,189 +2150,102 @@ def _build_bgu_faculty(
 
 
 def _build_gavyam_worker(
-    pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
+    pid: int,
+    rng: random.Random,
+    pools: _AnchorPool,
+    origin_bucket: str,
+    featured: Optional[dict] = None,
+    *,
+    trng: random.Random,
+    wrng: random.Random,
+    hrng: random.Random,
+    srng: random.Random,
+    krng: random.Random,
 ) -> AgentSpec:
-    if pools.has_infill_offices and rng.random() < 0.55:
-        picked_off = pools.pick_infill_office(rng)
+    # Paired streams (see _agent_streams): rng = schedule, trng = traits,
+    # wrng = work/destination anchors (world-dependent), hrng = home anchor,
+    # srng = scenario-only activities.
+    if pools.has_infill_offices and wrng.random() < 0.55:
+        picked_off = pools.pick_infill_office(wrng)
         if picked_off is not None:
             work_node, work_poi = picked_off
         else:
             work_node, work_poi = pools.pick_node_in_zone(
-                rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True, weight_field="est_jobs_visitors"
+                wrng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True, weight_field="est_jobs_visitors"
             )
     else:
         work_node, work_poi = pools.pick_node_in_zone(
-            rng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True, weight_field="est_jobs_visitors"
+            wrng, "gavyam_tech", ("tech_office", "gavyam_tech"), prefer_base=True, weight_field="est_jobs_visitors"
         )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
-        rng, pools, origin_bucket, "gavyam_worker", work_node
+        hrng, pools, origin_bucket, "gavyam_worker", work_node
     )
 
-    walk_speed = rng.uniform(1.26, 1.50)
-    heat_sens = rng.uniform(0.42, 0.80)
-    price_sens = rng.uniform(0.18, 0.48)
-    social = rng.uniform(0.38, 0.82)
+    walk_speed = trng.uniform(1.26, 1.50)
+    heat_sens = trng.uniform(0.42, 0.80)
+    price_sens = trng.uniform(0.18, 0.48)
+    social = trng.uniform(0.38, 0.82)
     is_lw = origin_bucket == "district_live_work"
     is_ext = origin_bucket in ("center_israel_train", "greater_beersheba_commuter")
+    u_child = trng.random()
     has_child = (
         bool(featured["has_child"])
         if featured is not None
-        else ((is_lw and rng.random() < 0.40) or (not is_lw and rng.random() < 0.14))
+        else (u_child < (0.40 if is_lw else 0.14))
     )
 
     acts: List[ScheduledActivity] = []
-    t_arr = _clamp_t(rng.gauss(_hm(8, 45), 30 * 60), int(_hm(7, 45)), int(_hm(10, 5)))
-    if has_child and pools.has_kindergarten and (is_lw or origin_bucket == "adjacent_neighborhood_b"):
-        t_kg_drop = _clamp_t(t_arr - rng.uniform(900, 1500), int(_hm(7, 30)), int(_hm(8, 50)))
-        kg = pools.pick_poi(rng, ("kindergarten",))
-        if kg is not None:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_kg_drop,
-                    activity_kind="kindergarten",
-                    intent="kindergarten",
-                    target_node=int(kg["node_id"]),
-                    target_poi_id=str(kg["id"]),
-                    dwell_s=600,
-                    is_outdoor_dwell=True,
-                    urgency="high",
-                )
-            )
-            t_arr = _clamp_t(t_kg_drop + 1100)
+    # Tech-park day: 1..3 visits fitted to the GPS Gev Yam|Work profile (see _sample_work_visits).
+    visits = _sample_work_visits(rng, "Gev Yam|Work", _work_visit_model("Gev Yam|Work"))
+    t_arr, t_dep = visits[0][0], visits[-1][1]
+    kg_parent = has_child and pools.has_kindergarten and (is_lw or origin_bucket == "adjacent_neighborhood_b")
+    if kg_parent:
+        t_kg_drop = _clamp_t(max(_hm(6, 45), t_arr - rng.uniform(900, 1500)))
+        kg = pools.pick_kindergarten_in_district(krng)
+        # Drop-off only before morning arrivals (kindergartens open ~07:00-08:30).
+        if kg is not None and t_arr <= _hm(10, 0):
+            acts.append(_act(t_kg_drop, "kindergarten", "kindergarten", int(kg["node_id"]), str(kg["id"]), 600, True, "high"))
 
-    acts.append(
-        ScheduledActivity(
-            start_t=t_arr,
-            activity_kind="commute_in",
-            intent=None,
-            target_node=work_node,
-            target_poi_id=work_poi,
-            dwell_s=int(rng.uniform(7200, 11400)),
-            is_outdoor_dwell=False,
-            urgency="high" if t_arr < _hm(9, 15) else "med",
-        )
-    )
-
-    t_lunch = _clamp_t(rng.gauss(_hm(12, 45), 28 * 60), int(_hm(11, 50)), int(_hm(14, 10)))
-    acts.append(
-        ScheduledActivity(
-            start_t=t_lunch,
-            activity_kind="lunch",
-            intent="lunch",
-            target_node=work_node,
-            target_poi_id=None,
-            dwell_s=int(rng.uniform(2100, 3600)),
-            is_outdoor_dwell=True,
-            urgency="low",
-        )
-    )
-    acts.append(
-        ScheduledActivity(
-            start_t=_clamp_t(t_lunch + rng.uniform(3000, 4200), int(_hm(13, 20)), int(_hm(15, 15))),
-            activity_kind="work_study",
-            intent=None,
-            target_node=work_node,
-            target_poi_id=work_poi,
-            dwell_s=int(rng.uniform(7200, 12000)),
-            is_outdoor_dwell=False,
-            urgency="med",
-        )
-    )
-
-    if rng.random() < 0.38:
-        t_aft = _clamp_t(rng.uniform(_hm(15, 0), _hm(16, 15)))
-        if rng.random() < 0.45:
-            if pools.has_infill_campus and rng.random() < 0.35:
-                picked_c = pools.pick_infill_campus(rng)
-                bgu_node, bgu_poi = picked_c if picked_c is not None else pools.pick_node_in_zone(
-                    rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True
-                )
-            else:
-                bgu_node, bgu_poi = pools.pick_node_in_zone(
-                    rng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True
-                )
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_aft,
-                    activity_kind="meeting",
-                    intent=None,
-                    target_node=bgu_node,
-                    target_poi_id=bgu_poi,
-                    dwell_s=int(rng.uniform(2700, 4200)),
-                    is_outdoor_dwell=False,
-                    urgency="med",
-                )
+    # Old BGU meeting rate (0.38 x 0.45) now applies to the first break, if any.
+    # Meeting rates: assumed, no source (schema 4.0); the bridge camera (edge 1442) suggests they are
+    # high, see validate_cameras.py; to confirm with Ariel.
+    meeting = None
+    if rng.random() < 0.171 * MEETING_RATE_SCALE:
+        if pools.has_infill_campus and wrng.random() < 0.35:
+            picked_c = pools.pick_infill_campus(wrng)
+            meeting = picked_c if picked_c is not None else pools.pick_node_in_zone(
+                wrng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True
             )
         else:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_aft,
-                    activity_kind="coffee",
-                    intent="coffee",
-                    target_node=work_node,
-                    target_poi_id=None,
-                    dwell_s=int(rng.uniform(900, 1800)),
-                    is_outdoor_dwell=True,
-                    urgency="low",
-                )
+            meeting = pools.pick_node_in_zone(
+                wrng, "bgu_campus", ("campus_building", "bgu_academic"), prefer_base=True
             )
+    acts.extend(
+        _work_day_activities(rng, wrng, pools, visits, "gavyam_tech", work_node, work_poi, work_node, work_poi,
+                             meeting, rng.uniform(7200, 11400), "high" if t_arr < _hm(9, 15) else "med",
+                             role="gavyam_worker", origin_bucket=origin_bucket, walk_speed=walk_speed, heat_sens=heat_sens)
+    )
 
-    t_end = _clamp_t(rng.gauss(_hm(17, 25), 28 * 60), int(_hm(16, 35)), int(_hm(18, 15)))
-    if has_child and pools.has_kindergarten and (is_lw or origin_bucket == "adjacent_neighborhood_b"):
-        t_kg_pick = _clamp_t(rng.uniform(_hm(16, 15), _hm(17, 5)))
-        kg = pools.pick_poi(rng, ("kindergarten",))
+    # Kindergarten pick-up on the way out when the parent leaves work between 15:00 and 18:00;
+    # otherwise another carer is assumed. The trip home then starts 30 min later.
+    t_home = t_dep
+    if kg_parent and pools.has_kindergarten and _hm(15, 0) <= t_dep <= _hm(18, 0):
+        kg = pools.pick_kindergarten_in_district(krng)
         if kg is not None:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_kg_pick,
-                    activity_kind="kindergarten",
-                    intent="kindergarten",
-                    target_node=int(kg["node_id"]),
-                    target_poi_id=str(kg["id"]),
-                    dwell_s=900,
-                    is_outdoor_dwell=True,
-                    urgency="high",
-                )
-            )
-            t_end = _clamp_t(t_kg_pick + 1800, int(_hm(16, 50)), int(_hm(17, 55)))
+            acts.append(_act(t_dep, "kindergarten", "kindergarten", int(kg["node_id"]), str(kg["id"]), 900, True, "high"))
+            t_home = _clamp_t(t_dep + 1800)
 
     if is_lw:
-        acts.append(
-            ScheduledActivity(
-                start_t=t_end,
-                activity_kind="commute_out",
-                intent=None,
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=2400,
-                is_outdoor_dwell=False,
-                urgency="low",
-            )
-        )
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(19, 30), 42 * 60), int(_hm(18, 25)), int(_hm(21, 15))),
-                activity_kind="post_work_choice",
-                intent="dinner" if rng.random() < 0.65 else "evening_leisure",
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=int(rng.uniform(2700, 4800)),
-                is_outdoor_dwell=True,
-                urgency="low",
-            )
-        )
+        acts.append(_act(t_home, "commute_out", None, home_node, home_poi, 2400, False, "low"))
+        t_eve = _clamp_t(rng.gauss(_hm(19, 30), 42 * 60), int(_hm(18, 25)), int(_hm(21, 15)))
+        eve_intent = "dinner" if rng.random() < 0.65 else "evening_leisure"
+        eve_dwell = rng.uniform(2700, 4800)
+        if t_eve >= t_home + MIN_STOP_S:
+            acts.append(_act(t_eve, "post_work_choice", eve_intent, home_node, home_poi, eve_dwell, True, "low"))
     else:
         acts.append(
-            ScheduledActivity(
-                start_t=t_end,
-                activity_kind="post_work_choice",
-                intent="dinner",
-                target_node=home_node,
-                target_poi_id=home_poi,
-                dwell_s=900,
-                is_outdoor_dwell=(origin_bucket == "center_israel_train"),
-                urgency="high" if origin_bucket == "center_israel_train" else ("med" if is_ext else "low"),
-            )
+            _act(t_home, "post_work_choice", "dinner", home_node, home_poi, 900, (origin_bucket == "center_israel_train"),
+                 "high" if origin_bucket == "center_israel_train" else ("med" if is_ext else "low"))
         )
 
     return AgentSpec(
@@ -2056,108 +2276,68 @@ def _build_gavyam_worker(
 
 
 def _build_soroka_staff(
-    pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
+    pid: int,
+    rng: random.Random,
+    pools: _AnchorPool,
+    origin_bucket: str,
+    featured: Optional[dict] = None,
+    *,
+    trng: random.Random,
+    wrng: random.Random,
+    hrng: random.Random,
+    srng: random.Random,
+    krng: random.Random,
 ) -> AgentSpec:
+    # Paired streams (see _agent_streams): rng = schedule, trng = traits,
+    # wrng = work/destination anchors (world-dependent), hrng = home anchor,
+    # srng = scenario-only activities.
     work_node, work_poi = pools.pick_node_in_zone(
-        rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True, weight_field="est_jobs_visitors"
+        wrng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True, weight_field="est_jobs_visitors"
     )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
-        rng, pools, origin_bucket, "soroka_staff", work_node
+        hrng, pools, origin_bucket, "soroka_staff", work_node
     )
 
-    walk_speed = rng.uniform(1.22, 1.45)
-    heat_sens = rng.uniform(0.45, 0.80)
-    price_sens = rng.uniform(0.40, 0.72)
-    social = rng.uniform(0.40, 0.82)
+    walk_speed = trng.uniform(1.22, 1.45)
+    heat_sens = trng.uniform(0.45, 0.80)
+    price_sens = trng.uniform(0.40, 0.72)
+    social = trng.uniform(0.40, 0.82)
     is_lw = origin_bucket == "district_live_work"
     is_ext = origin_bucket in ("center_israel_train", "greater_beersheba_commuter")
 
+    # Shift split 46/34/20 (morning/afternoon/night): assumed, no source. The Decell/PGL GPS
+    # "Work" purpose (>=60% of 09:00-15:00 on weekdays) cannot observe evening/night shifts,
+    # so the GPS study can neither confirm nor reject this split.
+    shift_r = trng.random()
     if featured and featured.get("shift"):
         shift = str(featured["shift"])
     else:
-        shift_r = rng.random()
-        shift = "morning" if shift_r < 0.46 else ("afternoon" if shift_r < 0.80 else "night")
+        shift = "morning" if shift_r < SOROKA_SHIFT_CUM[0] else ("afternoon" if shift_r < SOROKA_SHIFT_CUM[1] else "night")
 
     acts: List[ScheduledActivity] = []
     initial_node = home_node
 
     if shift == "morning":
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(rng.gauss(_hm(7, 0), 18 * 60), int(_hm(6, 20)), int(_hm(7, 45))),
-                activity_kind="commute_in",
-                intent=None,
-                target_node=work_node,
-                target_poi_id=work_poi,
-                dwell_s=10800,
-                is_outdoor_dwell=False,
-                urgency="high",
-            )
-        )
-        t_brk = _clamp_t(rng.gauss(_hm(12, 15), 32 * 60), int(_hm(11, 0)), int(_hm(13, 35)))
-        acts.append(
-            ScheduledActivity(
-                start_t=t_brk,
-                activity_kind="lunch",
-                intent="lunch",
-                target_node=work_node,
-                target_poi_id=None,
-                dwell_s=int(rng.uniform(1500, 2700)),
-                is_outdoor_dwell=True,
-                urgency="med",
-            )
-        )
-        acts.append(
-            ScheduledActivity(
-                start_t=_clamp_t(t_brk + rng.uniform(2100, 3300), int(_hm(11, 50)), int(_hm(14, 25))),
-                activity_kind="work_study",
-                intent=None,
-                target_node=work_node,
-                target_poi_id=work_poi,
-                dwell_s=3600,
-                is_outdoor_dwell=False,
-                urgency="high",
-            )
-        )
-        t_dep = _clamp_t(rng.gauss(_hm(15, 25), 18 * 60), int(_hm(14, 55)), int(_hm(16, 15)))
+        # Morning-shift arrival hour from the GPS Soroka Hospital|Work profile restricted to 05-11 h
+        # and renormalized (puts in the observed 07 h peak and 08-09 h arrivals). Shift length kept
+        # institutional: departure = arrival + N(8 h 25 min, 18 min), the old 07:00 -> 15:25 means.
+        # GPS stays are not used for staff: the GPS Work definition cannot observe evening/night
+        # shifts and splits a shift into visits on short exits.
+        t_arr = _draw_gps_arrival_s(rng, "Soroka Hospital|Work", hours=(5, 11))
+        acts.append(_act(t_arr, "commute_in", None, work_node, work_poi, 10800, False, "high"))
+        t_brk = _clamp_t(t_arr + rng.gauss(_hm(5, 15), 32 * 60), int(t_arr + _hm(3, 0)), int(t_arr + _hm(7, 0)))
+        acts.append(_act(t_brk, "lunch", "lunch", work_node, None, rng.uniform(1500, 2700), True, "med"))
+        acts.append(_act(_clamp_t(t_brk + rng.uniform(2100, 3300)), "work_study", None, work_node, work_poi, 3600, False, "high"))
+        t_dep = _clamp_t(t_arr + rng.gauss(_hm(8, 25), 18 * 60), int(t_arr + _hm(7, 45)), int(t_arr + _hm(9, 15)))
         if is_lw:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_dep,
-                    activity_kind="commute_out",
-                    intent=None,
-                    target_node=home_node,
-                    target_poi_id=home_poi,
-                    dwell_s=5400,
-                    is_outdoor_dwell=False,
-                    urgency="low",
-                )
-            )
-            acts.append(
-                ScheduledActivity(
-                    start_t=_clamp_t(rng.gauss(_hm(19, 30), 40 * 60), int(_hm(18, 20)), int(_hm(21, 15))),
-                    activity_kind="post_work_choice",
-                    intent="dinner",
-                    target_node=home_node,
-                    target_poi_id=home_poi,
-                    dwell_s=int(rng.uniform(2100, 3600)),
-                    is_outdoor_dwell=True,
-                    urgency="low",
-                )
-            )
+            acts.append(_act(t_dep, "commute_out", None, home_node, home_poi, 5400, False, "low"))
+            t_eve = _clamp_t(rng.gauss(_hm(19, 30), 40 * 60), int(_hm(18, 20)), int(_hm(21, 15)))
+            eve_dwell = rng.uniform(2100, 3600)
+            if t_eve >= t_dep + MIN_STOP_S:
+                acts.append(_act(t_eve, "post_work_choice", "dinner", home_node, home_poi, eve_dwell, True, "low"))
         else:
-            acts.append(
-                ScheduledActivity(
-                    start_t=t_dep,
-                    activity_kind="post_work_choice",
-                    intent="coffee",
-                    target_node=home_node,
-                    target_poi_id=home_poi,
-                    dwell_s=900,
-                    is_outdoor_dwell=(origin_bucket == "center_israel_train"),
-                    urgency="med" if is_ext else "low",
-                )
-            )
+            acts.append(_act(t_dep, "post_work_choice", "coffee", home_node, home_poi, 900,
+                             (origin_bucket == "center_israel_train"), "med" if is_ext else "low"))
 
     elif shift == "afternoon":
         acts.append(
@@ -2292,85 +2472,57 @@ def _build_soroka_staff(
 
 
 def _build_soroka_visitor(
-    pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
+    pid: int,
+    rng: random.Random,
+    pools: _AnchorPool,
+    origin_bucket: str,
+    featured: Optional[dict] = None,
+    *,
+    trng: random.Random,
+    wrng: random.Random,
+    hrng: random.Random,
+    srng: random.Random,
+    krng: random.Random,
 ) -> AgentSpec:
+    # Paired streams (see _agent_streams): rng = schedule, trng = traits,
+    # wrng = work/destination anchors (world-dependent), hrng = home anchor,
+    # srng = scenario-only activities.
     hosp_node, hosp_poi = pools.pick_node_in_zone(
-        rng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True, weight_field="est_jobs_visitors"
+        wrng, "soroka_hospital", ("hospital_entrance", "soroka_hospital"), prefer_base=True, weight_field="est_jobs_visitors"
     )
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
-        rng, pools, origin_bucket, "soroka_visitor", hosp_node
+        hrng, pools, origin_bucket, "soroka_visitor", hosp_node
     )
 
-    walk_speed = rng.uniform(0.88, 1.15)
-    heat_sens = 0.92 if (featured and featured["pid"] == 5) else rng.uniform(0.70, 0.96)
-    price_sens = rng.uniform(0.45, 0.80)
-    social = rng.uniform(0.28, 0.65)
+    walk_speed = trng.uniform(0.88, 1.15)
+    heat_sens = 0.92 if (featured and featured["pid"] == 5) else trng.uniform(0.70, 0.96)
+    price_sens = trng.uniform(0.45, 0.80)
+    social = trng.uniform(0.28, 0.65)
 
     acts: List[ScheduledActivity] = []
-    t_arr = (
-        int(_hm(10, 15))
-        if (featured and featured["pid"] == 5)
-        else _clamp_t(rng.uniform(_hm(7, 30), _hm(18, 30)))
-    )
-    acts.append(
-        ScheduledActivity(
-            start_t=t_arr,
-            activity_kind="commute_in",
-            intent=None,
-            target_node=hosp_node,
-            target_poi_id=hosp_poi,
-            dwell_s=int(rng.uniform(2700, 5400)),
-            is_outdoor_dwell=False,
-            urgency="med",
-        )
-    )
+    is_featured_5 = bool(featured and featured["pid"] == 5)
+    if is_featured_5:
+        # Curated story arc (pid 5): fixed 10:15 arrival and 12:30 promenade break.
+        t_arr = int(_hm(10, 15))
+        t_dep = _clamp_t(t_arr + rng.uniform(12600, 15600))
+    else:
+        # Hospital visit window from the GPS Soroka Hospital|Other profile (see _gps_visit_window);
+        # adds the observed short (<=30 min) visits and the arrivals after 19:00.
+        t_arr, t_dep = _gps_visit_window(rng, "Soroka Hospital|Other")
+    acts.append(_act(t_arr, "commute_in", None, hosp_node, hosp_poi, rng.uniform(2700, 5400), False, "med"))
 
-    if (featured and featured["pid"] == 5) or (rng.random() < 0.78 and t_arr < _hm(17, 45)):
-        t_brk = (
-            int(_hm(12, 30))
-            if (featured and featured["pid"] == 5)
-            else _clamp_t(t_arr + rng.uniform(3300, 6000), int(_hm(8, 45)), int(_hm(19, 15)))
-        )
+    inside: List[ScheduledActivity] = []
+    if is_featured_5 or rng.random() < 0.78:
+        t_brk = int(_hm(12, 30)) if is_featured_5 else _clamp_t(t_arr + rng.uniform(3300, 6000))
         hr = t_brk / 3600.0
         intent_v = "lunch" if 11.5 <= hr <= 14.5 else ("rest" if rng.random() < 0.55 else "coffee")
-        acts.append(
-            ScheduledActivity(
-                start_t=t_brk,
-                activity_kind=intent_v,
-                intent=intent_v,
-                target_node=hosp_node,
-                target_poi_id=None,
-                dwell_s=int(rng.uniform(1500, 3000)),
-                is_outdoor_dwell=True,
-                urgency="low",
-            )
-        )
+        inside.append(_act(t_brk, intent_v, intent_v, hosp_node, None, rng.uniform(1500, 3000), True, "low"))
         if rng.random() < 0.55:
-            acts.append(
-                ScheduledActivity(
-                    start_t=_clamp_t(t_brk + rng.uniform(2100, 3600)),
-                    activity_kind="work_study",
-                    intent=None,
-                    target_node=hosp_node,
-                    target_poi_id=hosp_poi,
-                    dwell_s=int(rng.uniform(2400, 4800)),
-                    is_outdoor_dwell=False,
-                    urgency="low",
-                )
-            )
+            inside.append(_act(_clamp_t(t_brk + rng.uniform(2100, 3600)), "work_study", None, hosp_node, hosp_poi,
+                               rng.uniform(2400, 4800), False, "low"))
+    acts.extend(a for a in inside if _fits_window(a.start_t, t_arr, t_dep))
 
-    acts.append(
-        ScheduledActivity(
-            start_t=_clamp_t(t_arr + rng.uniform(8400, 15600), int(_hm(10, 15)), int(_hm(21, 0))),
-            activity_kind="commute_out",
-            intent=None,
-            target_node=home_node,
-            target_poi_id=home_poi,
-            dwell_s=600,
-            is_outdoor_dwell=(origin_bucket == "center_israel_train"),
-            urgency="low",
-        )
-    )
+    acts.append(_act(t_dep, "commute_out", None, home_node, home_poi, 600, (origin_bucket == "center_israel_train"), "low"))
 
     return AgentSpec(
         pid=pid,
@@ -2400,57 +2552,73 @@ def _build_soroka_visitor(
 
 
 def _build_district_resident(
-    pid: int, rng: random.Random, pools: _AnchorPool, origin_bucket: str, featured: Optional[dict] = None
+    pid: int,
+    rng: random.Random,
+    pools: _AnchorPool,
+    origin_bucket: str,
+    featured: Optional[dict] = None,
+    *,
+    trng: random.Random,
+    wrng: random.Random,
+    hrng: random.Random,
+    srng: random.Random,
+    krng: random.Random,
 ) -> AgentSpec:
+    # Paired streams (see _agent_streams): rng = schedule, trng = traits,
+    # wrng = work/destination anchors (world-dependent), hrng = home anchor,
+    # srng = scenario-only activities.
     is_lw = origin_bucket == "district_live_work"
     is_ext = origin_bucket in ("greater_beersheba_commuter", "center_israel_train")
 
-    r_type = rng.random()
+    r_type = trng.random()
+    has_district_job = r_type < 0.62
     if r_type < 0.34:
         work_zone = "gavyam_tech"
-        if pools.has_infill_offices and rng.random() < 0.55:
-            picked_off = pools.pick_infill_office(rng)
-            work_node, work_poi = picked_off if picked_off is not None else pools.pick_node_in_zone(rng, "gavyam_tech", ("tech_office", "gavyam_tech"))
+        if pools.has_infill_offices and wrng.random() < 0.55:
+            picked_off = pools.pick_infill_office(wrng)
+            work_node, work_poi = picked_off if picked_off is not None else pools.pick_node_in_zone(wrng, "gavyam_tech", ("tech_office", "gavyam_tech"))
         else:
-            work_node, work_poi = pools.pick_node_in_zone(rng, "gavyam_tech", ("tech_office", "gavyam_tech"))
+            work_node, work_poi = pools.pick_node_in_zone(wrng, "gavyam_tech", ("tech_office", "gavyam_tech"))
     elif r_type < 0.62:
         work_zone = "bgu_campus"
-        if pools.has_infill_campus and rng.random() < 0.30:
-            picked_c = pools.pick_infill_campus(rng)
+        if pools.has_infill_campus and wrng.random() < 0.30:
+            picked_c = pools.pick_infill_campus(wrng)
             work_node, work_poi = picked_c if picked_c is not None else pools.pick_node_in_zone(
-                rng, "bgu_campus", ("campus_building", "bgu_academic")
+                wrng, "bgu_campus", ("campus_building", "bgu_academic")
             )
         else:
-            work_node, work_poi = pools.pick_node_in_zone(rng, "bgu_campus", ("campus_building", "bgu_academic"))
+            work_node, work_poi = pools.pick_node_in_zone(wrng, "bgu_campus", ("campus_building", "bgu_academic"))
     else:
         if is_lw and pools.has_infill_housing:
-            picked_am = pools.pick_infill_amenity(rng)
+            picked_am = pools.pick_infill_amenity(wrng)
             if picked_am is not None:
                 work_node, work_poi = picked_am
                 work_zone = str(pools.graph.node_zone[work_node])
             else:
                 work_zone = "north_innovation_open"
                 work_node, work_poi = pools.pick_node_in_zone(
-                    rng, work_zone, ("supermarket", "shop", "cafe", "shaded_plaza"), prefer_base=False
+                    wrng, work_zone, ("supermarket", "shop", "cafe", "shaded_plaza"), prefer_base=False
                 )
         else:
             work_zone = "north_innovation_open" if is_lw else "neighborhood_b"
             work_node, work_poi = pools.pick_node_in_zone(
-                rng, work_zone, ("supermarket", "shop", "cafe", "shaded_plaza"), prefer_base=not is_lw
+                wrng, work_zone, ("supermarket", "shop", "cafe", "shaded_plaza"), prefer_base=not is_lw
             )
 
     home_zone, home_node, home_poi, portal_id = _resolve_origin_anchor(
-        rng, pools, origin_bucket, "district_resident", work_node
+        hrng, pools, origin_bucket, "district_resident", work_node
     )
 
-    walk_speed = rng.uniform(1.05, 1.38)
-    heat_sens = rng.uniform(0.50, 0.88)
-    price_sens = rng.uniform(0.35, 0.72)
-    social = rng.uniform(0.55, 0.95)
+    walk_speed = trng.uniform(1.05, 1.38)
+    heat_sens = trng.uniform(0.50, 0.88)
+    price_sens = trng.uniform(0.35, 0.72)
+    social = trng.uniform(0.55, 0.95)
+    u_child1 = trng.random()
+    u_child2 = trng.random()
     has_child = (
         bool(featured["has_child"])
         if featured is not None
-        else ((is_lw and rng.random() < 0.45) or (not is_ext and rng.random() < 0.25))
+        else ((is_lw and u_child1 < 0.45) or (not is_ext and u_child2 < 0.25))
     )
 
     acts: List[ScheduledActivity] = []
@@ -2495,11 +2663,12 @@ def _build_district_resident(
         )
     else:
         if has_child and pools.has_kindergarten:
-            kg = pools.pick_poi(rng, ("kindergarten",))
+            kg = pools.pick_kindergarten_in_district(krng)
+            t_kg_am = _clamp_t(rng.gauss(_hm(8, 0), 16 * 60), int(_hm(7, 25)), int(_hm(8, 45)))
             if kg is not None:
                 acts.append(
                     ScheduledActivity(
-                        start_t=_clamp_t(rng.gauss(_hm(8, 0), 16 * 60), int(_hm(7, 25)), int(_hm(8, 45))),
+                        start_t=t_kg_am,
                         activity_kind="kindergarten",
                         intent="kindergarten",
                         target_node=int(kg["node_id"]),
@@ -2510,7 +2679,10 @@ def _build_district_resident(
                     )
                 )
 
-        if work_zone in ("gavyam_tech", "bgu_campus"):
+        # Day structure follows the resident type drawn from trng (job at Gav-Yam/BGU vs local
+        # errands), not the zone of the anchor picked in this world: an S3 infill amenity can sit
+        # in a Gav-Yam or BGU zone, which must not turn an errand day into a work day.
+        if has_district_job:
             acts.append(
                 ScheduledActivity(
                     start_t=_clamp_t(rng.gauss(_hm(8, 35), 25 * 60), int(_hm(7, 45)), int(_hm(9, 45))),
@@ -2576,11 +2748,12 @@ def _build_district_resident(
             )
 
         if has_child and pools.has_kindergarten:
-            kg = pools.pick_poi(rng, ("kindergarten",))
+            kg = pools.pick_kindergarten_in_district(krng)
+            t_kg_pm = _clamp_t(rng.uniform(_hm(16, 5), _hm(16, 55)))
             if kg is not None:
                 acts.append(
                     ScheduledActivity(
-                        start_t=_clamp_t(rng.uniform(_hm(16, 5), _hm(16, 55))),
+                        start_t=t_kg_pm,
                         activity_kind="kindergarten",
                         intent="kindergarten",
                         target_node=int(kg["node_id"]),
@@ -2711,6 +2884,48 @@ def build_featured_agents_summary(agents: Sequence[AgentSpec]) -> List[dict]:
     return out
 
 
+_BUILDERS = {
+    "bgu_student": _build_bgu_student,
+    "bgu_faculty": _build_bgu_faculty,
+    "gavyam_worker": _build_gavyam_worker,
+    "soroka_staff": _build_soroka_staff,
+    "soroka_visitor": _build_soroka_visitor,
+    "district_resident": _build_district_resident,
+}
+
+
+def _agent_streams(seed: int, pid: int) -> Tuple[random.Random, Dict[str, random.Random]]:
+    """Independent per-PID random streams, identical in every scenario for the same (seed, pid).
+
+    - schedule (``rng``): activity times, dwells and activity-choice draws. Seeded as before
+      (``seed * 100003 + pid``) so seed 42 keeps its meaning.
+    - traits (``trng``): walking speed, heat/price sensitivity, social propensity, has_child
+      draws, Soroka shift and resident type. A fixed number of draws per archetype.
+    - work (``wrng``): work/destination anchors (work nodes, meeting venues, kindergartens).
+      These depend on the world (S3 infill pools), so they get their own stream.
+    - home (``hrng``): home/origin anchor resolution in ``_resolve_origin_anchor``.
+    - scenario (``srng``): draws of activities that exist only in some worlds (scenario
+      mechanisms, e.g. late leisure near S3 infill housing), so they never shift other draws.
+    - daycare (``krng``): kindergarten picks. ``randrange`` consumes a pool-size-dependent number
+      of bits, so a world-dependent anchor draw on ``wrng`` would otherwise change which daycare
+      (inside or outside the district boundary) a parent gets.
+
+    Splitting the streams means a world-dependent draw (e.g. an S3 infill office pick) can
+    never shift any later draw: a non-converted agent has the same traits and the same
+    schedule in baseline, open_boulevard and connected_mixed_use. String seeds are hashed
+    with SHA-512 by ``random.Random`` and do not depend on PYTHONHASHSEED.
+    """
+    rng = random.Random(seed * 100003 + pid)
+    streams = {
+        "trng": random.Random(f"{seed}:{pid}:traits"),
+        "wrng": random.Random(f"{seed}:{pid}:work"),
+        "hrng": random.Random(f"{seed}:{pid}:home"),
+        "srng": random.Random(f"{seed}:{pid}:scenario"),
+        "krng": random.Random(f"{seed}:{pid}:daycare"),
+    }
+    return rng, streams
+
+
 def generate_population(
     world: dict,
     graph: RoadGraph,
@@ -2823,18 +3038,9 @@ def generate_population(
             origin_bucket = s2_qgis_origin_seq[pid]
         else:
             origin_bucket = s3_orig if is_mixed_use else base_orig
-        rng = random.Random(seed * 100003 + pid)
-        if role == "bgu_student":
-            specs.append(_build_bgu_student(pid, rng, pools, origin_bucket, featured))
-        elif role == "bgu_faculty":
-            specs.append(_build_bgu_faculty(pid, rng, pools, origin_bucket, featured))
-        elif role == "gavyam_worker":
-            specs.append(_build_gavyam_worker(pid, rng, pools, origin_bucket, featured))
-        elif role == "soroka_staff":
-            specs.append(_build_soroka_staff(pid, rng, pools, origin_bucket, featured))
-        elif role == "soroka_visitor":
-            specs.append(_build_soroka_visitor(pid, rng, pools, origin_bucket, featured))
-        else:
-            specs.append(_build_district_resident(pid, rng, pools, origin_bucket, featured))
+        rng, streams = _agent_streams(seed, pid)
+        pools.keep_baseline_home = base_orig == "district_live_work"
+        builder = _BUILDERS.get(role, _build_district_resident)
+        specs.append(builder(pid, rng, pools, origin_bucket, featured, **streams))
 
     return specs, n_vis, baseline_origin_counts

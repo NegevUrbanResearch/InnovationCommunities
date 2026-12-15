@@ -20,6 +20,7 @@ export const ANALYTICS_METRICS = [
   { key: 'active_outdoor', label: 'Walking Outdoors', fmt: v => fmtInt(v), axisFmt: fmtAxisInt, higherGood: true },
   { key: 'bgu_soroka_crossings', label: 'BGU ↔ Soroka', fmt: v => `${fmtInt(v)}/h`, axisFmt: fmtAxisInt, higherGood: true },
   { key: 'bgu_gavyam_crossings', label: 'BGU ↔ Gav-Yam', fmt: v => `${fmtInt(v)}/h`, axisFmt: fmtAxisInt, higherGood: true },
+  { key: 'rail_bridge_crossings', label: 'Rail bridge crossings', fmt: v => `${fmtInt(v)}/h`, axisFmt: fmtAxisInt, higherGood: true },
   { key: 'cross_encounters', label: 'Cross-community encounters', fmt: v => `${fmtInt(v)}/h`, axisFmt: fmtAxisInt, higherGood: true },
   { key: 'poi_visits', label: 'Local Venues', fmt: v => `${fmtInt(v)}/h`, axisFmt: fmtAxisInt, higherGood: true },
   { key: 'external_arrivals', label: 'Arrivals', fmt: v => `${fmtInt(v)}/h`, axisFmt: fmtAxisInt },
@@ -37,7 +38,18 @@ export function getHourlySeries(sc, key) {
   if (Array.isArray(hourly[key]) && hourly[key].length >= 24) {
     return hourly[key].slice(0, 24).map(Number);
   }
+  // Raw simulate.py summaries carry hourly as a list of records with in_district per hour.
+  if (Array.isArray(hourly) && hourly.length >= 24 && hourly.every(r => r && r.in_district != null)) {
+    const inDist = hourly.slice(0, 24).map(r => Number(r.in_district));
+    if (key === 'in_district') return inDist;
+    if (key === 'indoor_occupancy') {
+      return hourly.slice(0, 24).map((r, h) => Math.max(0, inDist[h] - Number(r.in_district_outdoor || 0)));
+    }
+    if (key === 'in_district_outdoor') return hourly.slice(0, 24).map(r => Number(r.in_district_outdoor || 0));
+  }
   if (key === 'in_district' || key === 'indoor_occupancy') {
+    // Fallback for old summaries without a simulated in_district series. Approximation only:
+    // it counts every adjacent_neighborhood_b resident as present in the district at night.
     const pop = Number(s.population || 38000);
     const counts = s.commute_analysis?.counts_by_origin || {};
     const baseLocal = Number(counts.district_live_work || 0) + Number(counts.adjacent_neighborhood_b || 0);
@@ -224,7 +236,9 @@ export function createAnalyticsController({ bundle, state, onJumpToMap, onTimeSe
     let bdInEl = null;
     let bdOutEl = null;
     if (mDef.key === 'in_district') {
-      outdoorSeries = getHourlySeries(scs[activeScIdx], 'active_outdoor');
+      // Outdoor people inside the district when available (newer bundles), else all outdoor walkers.
+      const inDistOut = getHourlySeries(scs[activeScIdx], 'in_district_outdoor');
+      outdoorSeries = inDistOut.some(v => v > 0) ? inDistOut : getHourlySeries(scs[activeScIdx], 'active_outdoor');
       bdEl.hidden = false;
       bdEl.innerHTML = '<span><strong id="an-bd-in"></strong> indoors</span><span><strong id="an-bd-out"></strong> outdoors</span>';
       bdInEl = $('an-bd-in');
@@ -410,6 +424,7 @@ export function createAnalyticsController({ bundle, state, onJumpToMap, onTimeSe
       ['SECTION', 'Connectivity, Vitality & H2O'],
       ['BGU ↔ Soroka Crossings', s => fmtInt(s.bgu_soroka_crossings), true],
       ['BGU ↔ Gav-Yam Flows', s => fmtInt(s.bgu_gavyam_crossings), true],
+      ['Rail Bridge Crossings', s => (s.rail_bridge_crossings != null ? fmtInt(s.rail_bridge_crossings) : '—'), true],
       ['Cross-Community Chats', s => fmtInt(s.cross_community_encounters), true],
       ['Evening Activity (18–23h)', s => fmtInt(s.evening_vitality), true],
       ['Local Venue Visits', s => fmtInt(s.poi_visits), true],

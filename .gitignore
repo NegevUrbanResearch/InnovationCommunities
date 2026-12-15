@@ -23,6 +23,7 @@ frontend/public/data/bundle.json.gz
 # Local simulation run outputs (mock & live staging)
 simulation/data/runs-mock/
 simulation/data/runs-live/
+simulation/data/runs-live-*/
 
 # QGIS temporary backups & empty default style attachment archives
 *.qgs~
@@ -37,3 +38,6 @@ simulation/data/population_spec.json
 # Local documentation & presentation slides (not tracked in GitHub)
 docs/
 
+
+# Camera counts are source data owned by Noam (not redistributed)
+simulation/data/camera_counts_2026.json

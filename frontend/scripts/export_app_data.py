@@ -288,6 +288,7 @@ def normalize_summary(
         "active_outdoor": [],
         "bgu_soroka_crossings": [],
         "bgu_gavyam_crossings": [],
+        "rail_bridge_crossings": [],
         "poi_visits": [],
         "encounters": [],
         "cross_encounters": [],
@@ -301,6 +302,7 @@ def normalize_summary(
         hourly_map["active_outdoor"].append(round(float(rec.get("active_outdoor", 0)), 1))
         hourly_map["bgu_soroka_crossings"].append(int(round(float(rec.get("bgu_soroka_crossings", 0)))))
         hourly_map["bgu_gavyam_crossings"].append(int(round(float(rec.get("bgu_gavyam_crossings", 0)))))
+        hourly_map["rail_bridge_crossings"].append(int(round(float(rec.get("rail_bridge_crossings", 0)))))
         hourly_map["poi_visits"].append(int(round(float(rec.get("poi_visits", 0)))))
         hourly_map["encounters"].append(int(round(float(rec.get("encounters", 0)))))
         hourly_map["cross_encounters"].append(int(round(float(rec.get("cross_community_encounters", rec.get("cross_encounters", 0))))))
@@ -308,6 +310,21 @@ def normalize_summary(
         hourly_map["mean_delay_s"].append(round(float(rec.get("mean_delay_s", 0)), 1))
         hourly_map["external_arrivals"].append(int(round(float(rec.get("external_arrivals", 0)))))
         hourly_map["external_departures"].append(int(round(float(rec.get("external_departures", 0)))))
+
+    # Summaries before v3 stored rail-bridge crossings under "bgu_gavyam_crossings" (mislabeled).
+    # For those, move that series to rail_bridge_crossings and rebuild BGU<->Gav-Yam from the zonal
+    # trip matrix (zone_flows); its hourly shape is approximated by the rail series.
+    legacy_bg = "total_rail_bridge_crossings" not in kpis
+    rail_total = int(round(float(kpis.get("total_rail_bridge_crossings", 0))))
+    bg_total = int(round(float(kpis.get("total_bgu_gavyam_crossings", sum(hourly_map["bgu_gavyam_crossings"])))))
+    if legacy_bg:
+        hourly_map["rail_bridge_crossings"] = list(hourly_map["bgu_gavyam_crossings"])
+        rail_total = bg_total
+        zonal = ((summary.get("zone_flows") or {}).get("undirected_pairs") or {}).get("bgu_gavyam")
+        if zonal is not None:
+            ratio = float(zonal) / max(1, sum(hourly_map["rail_bridge_crossings"]))
+            hourly_map["bgu_gavyam_crossings"] = [int(round(v * ratio)) for v in hourly_map["rail_bridge_crossings"]]
+            bg_total = int(zonal)
 
     eve_slice = hourly_map["active_outdoor"][18:23]
     evening_vitality = round(sum(eve_slice) / max(1, len(eve_slice)), 1)
@@ -335,7 +352,8 @@ def normalize_summary(
         "visual_scale_factor": scale_factor,
         "population_sources": pop_sources or [],
         "bgu_soroka_crossings": int(round(float(kpis.get("total_bgu_soroka_crossings", sum(hourly_map["bgu_soroka_crossings"]))))),
-        "bgu_gavyam_crossings": int(round(float(kpis.get("total_bgu_gavyam_crossings", sum(hourly_map["bgu_gavyam_crossings"]))))),
+        "bgu_gavyam_crossings": bg_total,
+        "rail_bridge_crossings": rail_total,
         "cross_community_encounters": int(round(float(kpis.get("cross_community_encounters", sum(hourly_map["cross_encounters"]))))),
         "total_encounters": int(round(float(kpis.get("total_encounters", sum(hourly_map["encounters"]))))),
         "evening_vitality": evening_vitality,
@@ -1264,14 +1282,29 @@ def build_v6_bundle(
         h_dep = h_map.get("external_departures") or [0] * 24
         in_district_24: list[int] = []
         indoor_occ_24: list[int] = []
-        cum_ext = 0
-        for h in range(24):
-            cum_ext += int(h_arr[h]) - int(h_dep[h])
-            net_ext = max(0, cum_ext)
-            out_val = float(h_out[h])
-            occ = int(round(min(pop_total, max(out_val, base_local + net_ext))))
-            in_district_24.append(occ)
-            indoor_occ_24.append(max(0, occ - int(round(out_val))))
+        hourly_src = summary_raw.get("hourly") or []
+        if len(hourly_src) >= 24 and all("in_district" in (hourly_src[h] or {}) for h in range(24)):
+            # Simulated full-population occupancy (simulate.py, district boundary per agent location)
+            for h in range(24):
+                rec = hourly_src[h]
+                occ = int(rec["in_district"])
+                out_in = int(rec.get("in_district_outdoor", min(occ, int(round(float(h_out[h]))))))
+                in_district_24.append(occ)
+                indoor_occ_24.append(max(0, occ - out_in))
+            h_map["in_district_outdoor"] = [int(hourly_src[h].get("in_district_outdoor", 0)) for h in range(24)]
+            if isinstance(summary_raw.get("in_district_48"), list) and len(summary_raw["in_district_48"]) == 48:
+                norm_summary["in_district_48"] = [int(v) for v in summary_raw["in_district_48"]]
+        else:
+            # Fallback for summaries written before simulate.py recorded in_district. This estimate
+            # counts every adjacent_neighborhood_b resident as present all night (over-count).
+            cum_ext = 0
+            for h in range(24):
+                cum_ext += int(h_arr[h]) - int(h_dep[h])
+                net_ext = max(0, cum_ext)
+                out_val = float(h_out[h])
+                occ = int(round(min(pop_total, max(out_val, base_local + net_ext))))
+                in_district_24.append(occ)
+                indoor_occ_24.append(max(0, occ - int(round(out_val))))
         h_map["in_district"] = in_district_24
         h_map["indoor_occupancy"] = indoor_occ_24
 
